@@ -1,0 +1,836 @@
+# Build Roadmap — Small, Shippable, Production-Graded
+
+**Status:** Accepted (Phase 0 complete, Phase 1 in progress)
+**Owner:** al-Idrisi core
+**Last verified:** 2026-08-27
+
+This document is the canonical sequence of plans that delivers
+[`README.md`](../README.md) §9. It splits the 8-week roadmap into **18 small
+shippable plans (00–17)**, each:
+
+- **1–3 days** of work
+- **End-to-end verifiable** (run-it smoke test + automated Vitest/Playwright)
+- **Production-grade delta** in at least one dimension (ingestion, data,
+  UI, geo, security, deploy, ops)
+
+The roadmap is a **design** document: it explores sequencing and
+rationale. The contracts each plan produces (schemas, ADRs, configs)
+graduate to `specs/` or `docs/` once accepted.
+
+---
+
+## Why this ordering — observability first
+
+Conventional roadmaps treat observability as scaffolding that gets bolted
+on later. **This roadmap does the opposite.** Plans 00–03 establish the
+telemetry substrate *before* any real work ships, so every later plan —
+the OpenSky fetcher, the web UI, the geofence engine — arrives in a world
+where traces, metrics, and logs are already wired. The first time the
+project does anything complex, it does so *while being observed*.
+
+Two consequences:
+
+1. **Every later plan shrinks.** "Is it working?" is answered for free
+   from OpenObserve, so each plan's cognitive budget goes to its *new*
+   concept (OpenSky auth, TimescaleDB hypertables, BullMQ retries) instead
+   of rediscovering how to instrument.
+2. **The OTel neutrality invariant is enforced project-wide from day one.**
+   `grep -ri openobserve apps/ packages/` returning no matches becomes a
+   build-time invariant, not a one-off check.
+
+The trade-off: a few days elapse before there's visible data on the map.
+The benefit: by the time real work lands, you already know what
+production telemetry *feels* like.
+
+---
+
+## How to read this document
+
+- **Plan NN** sections are ordered. Each has the same shape:
+  **Goal → Deliverables → Definition of Done → Tests → Production-grade delta.**
+- The numbers are a **suggested order**. The user may execute plans out of
+  order or skip; nothing assumes strict sequence between non-adjacent
+  plans.
+- "Already done" refers to the prior session's work:
+  `observability/` (OTel Collector + OpenObserve + Node/Fastify sample app).
+  That work covered parts of **Plans 01 and 02** ahead of the formal plan files.
+- **Cross-cutting invariants** at the bottom apply to every plan.
+
+---
+
+## Decisions (confirmed)
+
+| Decision | Choice |
+|---|---|
+| Repo layout | **Monorepo**: `apps/api`, `apps/web`, `apps/worker`, `packages/shared`, `packages/h3`, `packages/telemetry` |
+| Per-plan verification | **Both**: run-it smoke test (`docker compose up` + `curl` + UI) **and** automated tests (Vitest unit + Playwright E2E) |
+| Sequencing | **Observability-first.** Telemetry substrate ships before any real work. |
+| Auth / RBAC / audit | **Deferred** to Defense Polish (last phase), matching `README.md` §9 timing |
+
+---
+
+## Plan 00 — Repository scaffolding (monorepo + root tooling)
+
+**Status:** Not started.
+
+**Goal:** Establish the monorepo structure the README §13 expects, without
+changing the existing `design/`, `docs/`, `specs/`, or `observability/`
+folders. Everything else in the roadmap is a workspace package.
+
+**Deliverables**
+
+- `pnpm-workspace.yaml` declaring `apps/*` and `packages/*` workspaces.
+- `package.json` with `engines.node>=20`, `packageManager`, and root
+  scripts: `dev`, `lint`, `typecheck`, `test`, `e2e`, `format`.
+- `apps/api/`, `apps/web/`, `apps/worker/` placeholder packages with
+  README-only contents and matching `package.json` (`name`,
+  `private:true`, no source yet).
+- `packages/shared/`, `packages/h3/`, `packages/telemetry/` placeholder
+  packages.
+- `.editorconfig`, `.gitignore`, `.nvmrc`, `tsconfig.base.json`
+  (strict, ES2022, NodeNext).
+- `Makefile` (or `justfile`) with shortcuts: `make up`, `make down`,
+  `make logs`, `make test`, `make e2e`, `make reset`.
+- `apps/api/.env.example`, `apps/worker/.env.example`,
+  `apps/web/.env.example` listing every env var future plans will need,
+  even if unused yet — prevents drift.
+
+**Definition of Done**
+
+- `pnpm install` from repo root completes successfully.
+- `pnpm -r typecheck` exits 0.
+- `pnpm -r test` exits 0 (no tests yet — exit 0 because `vitest run --passWithNoTests`).
+- `make up` brings up everything in `observability/docker-compose.yml` and
+  the new app/compose files (when they exist) without port conflicts.
+
+**Tests**
+
+- Vitest configured at the root; an empty `apps/api/src/__tests__/smoke.test.ts`
+  asserting `1+1===2` proves the toolchain is wired.
+
+**Production-grade delta:** monorepo toolchain and shared TS config make
+every subsequent plan consistent from day one — no per-plan config drift.
+
+---
+
+## Plan 01 — Telemetry package (`packages/telemetry`)
+
+**Status:** Partially complete. The bootstrap file lives in
+`observability/exporters/sample-app/src/telemetry.ts` and was wired into
+the existing OTel Collector + OpenObserve stack in the prior session.
+This plan promotes it into a real workspace package.
+
+**Goal:** Move OTel SDK init out of the sample app and into a shared
+package so every Node service (API, worker) uses the same setup, and the
+neutrality invariant is enforceable repo-wide.
+
+**Deliverables**
+
+- `packages/telemetry/src/node.ts` — extracts the SDK init logic from
+  `observability/exporters/sample-app/src/telemetry.ts`, parameterized
+  by `service.name` and `service.version`.
+- `packages/telemetry/src/index.ts` re-exports.
+- `apps/api/src/server.ts` and `apps/worker/src/main.ts` import from
+  `@idrisi/telemetry/node` as their first line.
+- The sample app becomes a thin wrapper that uses the package.
+
+**Definition of Done**
+
+- All three apps (api, worker, sample) emit OTLP via the same code path.
+- Resource attributes (`service.name`, `service.namespace=idrisi`,
+  `deployment.environment`) are identical across apps.
+- `grep -ri "openobserve" apps packages` returns **no matches** outside
+  `observability/` and `infra/` — the neutrality invariant is preserved
+  across the whole repo.
+- An `.editorconfig` lint rule (or `pnpm test:invariant`) fails the build
+  if the grep ever finds a match.
+
+**Tests**
+
+- Vitest unit test asserts the SDK exports the right resource attributes
+  given env vars.
+- Smoke test: run each app for 5s, assert Collector received OTLP
+  (Collector logs `traces` accepted).
+
+**Production-grade delta:** observability is a workspace dependency,
+not copy-pasted — the kind of thing that survives a service growing from
+2 to 20, and the seam that lets us swap OpenObserve for the Grafana
+stack later without touching a single app.
+
+---
+
+## Plan 02 — Observability stack: OpenObserve + OTel Collector (production-shaped)
+
+**Status:** Partially complete. The prior session delivered a working
+dev shape (`observability/docker-compose.yml`, `otel/collector.yaml`,
+sample-app). This plan **hardens** it into the production-shape
+under `infra/` and integrates with the root Makefile.
+
+**Goal:** Promote the observability stack from "scaffold" to "the
+infra that every later plan assumes exists," with healthchecks,
+persistent volumes, proper secrets handling, and the OTel Collector
+as the project's only ingest agent.
+
+**Deliverables**
+
+- `infra/docker-compose.yml` (or extend `observability/docker-compose.yml`)
+  - `openobserve` service with healthcheck, named volume, restart policy.
+  - `otel-collector` service depending on OpenObserve, healthcheck, and
+    self-metrics endpoint exposed.
+- `infra/observability/` for any auxiliary configs (alert rules, log
+  routing — deferred, but the directory exists).
+- `otel/collector.dev.yaml` and `otel/collector.prod.yaml` separated,
+  with the dev one shipping today and the prod one stubbed for Plan 17.
+- Root `Makefile` gains `obs/up`, `obs/down`, `obs/logs`, `obs/reset`.
+- A `scripts/observability-smoke.sh` that:
+  - starts the stack,
+  - runs the sample app for 10s,
+  - curls `http://localhost:8888/metrics` (Collector self-metrics),
+  - asserts at least one trace arrived in OpenObserve via its API,
+  - tears down.
+
+**Definition of Done**
+
+- `make obs/up` brings the stack healthy in <30s.
+- `make observability-smoke` exits 0; the assertion that OTLP arrived in
+  OpenObserve passes.
+- The Collector config names OpenObserve; **nothing else in the repo does**.
+- OpenObserve UI is reachable at `http://localhost:5080`; default org
+  has the `idrisi-sample-app` stream populated.
+
+**Tests**
+
+- Shell integration test (`scripts/observability-smoke.sh`).
+- Vitest snapshot of the Collector config shape (exporters, pipelines,
+  receivers) so accidental removal of a pipeline fails CI.
+
+**Production-grade delta:** the substrate is now assumed-true by every
+later plan. The Collector is the seam. The dev/prod config split makes
+Plan 17 a one-pipeline-edit, not a refactor.
+
+---
+
+## Plan 03 — H3 indexing utility (`packages/h3`)
+
+**Status:** Not started. Anchored to `README.md` §5 (Geospatial), §9
+Phase 1 ("H3 indexing utility"). Promoted earlier than the conventional
+"Phase 1" because it's pure TypeScript with no external services — sets
+the testing pattern that every later package follows.
+
+**Goal:** Pure-TS H3 helpers used by the API and worker, with tests.
+
+**Deliverables**
+
+- `packages/h3/src/index.ts`:
+  - `latLngToCell(lat, lon, resolution)` (resolution 7 by default — defense-standard for city-block scale).
+  - `cellToLatLng(cell)`.
+  - `cellToBoundary(cell)` (for GeoJSON).
+  - `compactCells(cells)` / `uncompactCells(cells, resolution)` for rollups.
+  - `kRing(cell, k)` for proximity.
+- `packages/h3/package.json` depending on `h3-js`.
+- `packages/h3/README.md` with usage + resolution guide.
+
+**Definition of Done**
+
+- `pnpm -F @idrisi/h3 test` runs and passes.
+- The package is consumed by `packages/db` (H3 column populated on
+  insert) and will be consumed by `apps/api` (geofence evaluation in
+  Phase 3).
+
+**Tests**
+
+- Vitest unit tests covering:
+  - known lat/lng → cell round-trips,
+  - kRing size = 3k² − 3k + 1,
+  - boundary returns a closed GeoJSON polygon,
+  - compact/uncompact are inverse.
+
+**Production-grade delta:** geospatial math is unit-tested, not buried
+inside the API — same code in tests as in production. And the testing
+pattern (Vitest + golden fixtures) is established before any service is
+written.
+
+---
+
+## Plan 04 — Data plane: Postgres + PostGIS + TimescaleDB + Redis (compose only)
+
+**Status:** Not started.
+
+**Goal:** Bring up the durable data plane locally, with healthchecks and
+persistent volumes, ready for migrations in Plan 05. Observability from
+Plan 02 makes extension-installation bugs visible immediately.
+
+**Deliverables**
+
+- Extend `infra/docker-compose.yml` with:
+  - `postgis/postgis:16-3.4` image, extensions enabled at init time via
+    `initdb.d/01-extensions.sh`.
+  - `redis:7` with healthcheck.
+  - Named volumes: `idrisi-pg-data`, `idrisi-redis-data`.
+- `infra/README.md` with port table and connection strings.
+- Root `Makefile` updated to include `infra/up`, `infra/down`, `db/psql`.
+
+**Definition of Done**
+
+- `make infra/up` brings the stack up; both services healthy within 30s.
+- `make db/psql` opens psql.
+- `SELECT PostGIS_Version();` returns `3.4.x`.
+- `SELECT extversion FROM pg_extension WHERE extname='timescaledb';` returns
+  `2.x`.
+- OpenObserve shows Postgres and Redis startup logs with no errors.
+
+**Tests**
+
+- A `scripts/check-infra.sh` shell test that starts the compose stack,
+  runs the two SQL checks above, asserts, then tears down.
+
+**Production-grade delta:** data plane is up, observable, and
+deterministic — the foundation every later plan builds on.
+
+---
+
+## Plan 05 — Core schema + migrations runner
+
+**Status:** Not started. Anchored to `README.md` §8.
+
+**Goal:** Land the `entities`, `tracks`, `geofences`, `alerts`,
+`news_events`, `audit_log` tables with a real, reproducible migration
+tooling.
+
+**Deliverables**
+
+- `packages/db/` package with:
+  - `migrations/0001-init.sql` containing `README.md` §8 DDL verbatim
+    (PostGIS + TimescaleDB extensions, hypertables, indexes).
+  - `migrations/0002-audit-log-hash-chain.sql` adding `prev_hash` /
+    `hash` columns to `audit_log` (used in Defense Polish).
+  - A small `pnpm db:migrate` script using `postgres` (npm) to apply SQL
+    files in lexical order, recording applied versions in a
+    `schema_migrations` table.
+  - `pnpm db:reset` (drop + recreate + migrate).
+- `packages/shared/src/types/entity.ts`, `track.ts`, etc. — pure TS types
+  matching the DB rows. No runtime dependencies.
+- `apps/api/src/db/client.ts` exporting a typed `pg` Pool.
+
+**Definition of Done**
+
+- Fresh DB → `pnpm db:migrate` succeeds; all tables exist.
+- `psql` `\dt` shows the 6 tables; `\d tracks` shows the hypertable.
+- A test inserts an entity + a track point, asserts GIST/H3 indexes are
+  used (`EXPLAIN`).
+- Re-running migrations is idempotent (no duplicate rows).
+- OpenObserve shows the migration span tree per migration.
+
+**Tests**
+
+- Vitest integration test using a throwaway Postgres schema, exercising
+  the migrator.
+- A `tracks` insert test verifying `h3_cell` is populated (H3 helper
+  from Plan 03).
+
+**Production-grade delta:** durable schema is reproducible across
+machines; types are shared between API/worker/web — no string drift.
+
+---
+
+## Plan 06 — OpenSky fetcher (BullMQ scheduled job)
+
+**Status:** Not started. Anchored to `README.md` §9 Phase 1
+("OpenSky fetcher, every 30s"). This is the first plan that produces
+*real* domain data; telemetry from Plans 01–02 makes every fetch
+observable.
+
+**Goal:** Real ingest. Pull OpenSky states-all every 30s, write to
+`entities` + `tracks`, expose a typed query endpoint. **First vertical
+slice that produces real data.**
+
+**Deliverables**
+
+- `apps/worker/src/jobs/opensky.ts`:
+  - Fetches `https://opensky-network.org/api/states/all?lamin=…&lomin=…`.
+  - For a configurable bbox (default: NYC) every 30s.
+  - Upserts `entities` (`external_id=icao24`, `source='opensky'`).
+  - Bulk-inserts into `tracks` (hypertable) with H3 cell pre-computed
+    via `@idrisi/h3`.
+  - Emits OTel spans (`opensky.fetch`, `opensky.upsert`) and a counter
+    `opensky.records_ingested_total`.
+- `apps/worker/src/queue.ts` — BullMQ queue + scheduler.
+- `apps/api/src/routers/entities.ts` (tRPC) — `entities.list`,
+  `entities.byId`, `tracks.recent(entityId, sinceMs)`.
+- `apps/worker` + `apps/api` Dockerfiles (multi-stage, distroless or
+  alpine final).
+- Update `infra/docker-compose.yml` (or new `apps/docker-compose.yml`)
+  to run worker + api.
+
+**Definition of Done**
+
+- `make up` brings everything up; worker logs show fetches every 30s.
+- `psql -c "SELECT count(*) FROM tracks WHERE ts > now() - interval '5 minutes'"`
+  grows monotonically.
+- `curl http://localhost:4000/trpc/entities.list` returns JSON with
+  real aircraft.
+- `curl http://localhost:4000/trpc/tracks.recent?…` returns recent points.
+- OpenObserve UI shows `opensky.records_ingested_total` and traces per
+  fetch. The first time you see "real data in OpenObserve", this plan is
+  done.
+
+**Tests**
+
+- Vitest unit test: parser correctly maps OpenSky state vector → row.
+- Vitest unit test: upsert is idempotent under repeated runs.
+- Integration test (real network): one fetcher tick, asserts DB rows.
+- Playwright: a `/api/healthz` page returns 200.
+
+**Production-grade delta:** the platform now has real ingest, real
+persistence, real query — not a mock. The OTel substrate starts earning
+its keep.
+
+---
+
+## Plan 07 — MapLibre + deck.gl basemap + aircraft layer (UI slice)
+
+**Status:** Not started. Anchored to `README.md` §9 Phase 1
+("MapLibre GL basemap with deck.gl IconLayer").
+
+**Goal:** Make the data visible. A Next.js page renders live aircraft
+over NYC, sourced from `entities` + `tracks`.
+
+**Deliverables**
+
+- `apps/web/` Next.js 14 (App Router) scaffold.
+- `Map` component:
+  - `maplibre-gl` with `https://demotiles.maplibre.org/style.json` (free,
+    no token).
+  - `deck.gl` `IconLayer` rendering aircraft positions, colored by
+    altitude bin.
+- tRPC client wired to `apps/api`.
+- 1s polling on `tracks.recent` (or Server-Sent Events if already
+  available).
+- Side panel showing clicked aircraft: callsign, altitude, velocity,
+  heading.
+
+**Definition of Done**
+
+- `pnpm -F @idrisi/web dev` starts; `http://localhost:3000` shows a map.
+- 1,000+ live aircraft appear within ~10s of first fetch.
+- Clicking an aircraft opens the side panel with current values.
+- A Playwright test asserts > 100 aircraft icons render in the DOM.
+- Browser telemetry (page load, route changes) is captured in OpenObserve
+  via OTel browser SDK.
+
+**Tests**
+
+- Vitest unit: `formatAltitude`, `formatHeading` helpers.
+- Playwright E2E: `map renders aircraft` test.
+- Visual: a screenshot saved to `apps/web/tests/__screenshots__/`.
+
+**Production-grade delta:** the platform is now demonstrable to a
+non-engineer — the first moment the project is "real."
+
+---
+
+## Plan 08 — WebSocket fanout via Redis Streams
+
+**Status:** Not started. Anchored to `README.md` §9 Phase 1
+("WebSocket gateway pushing new positions").
+
+**Goal:** Replace polling with push. API publishes new track rows to
+Redis Streams on insert; web subscribes via Socket.IO.
+
+**Deliverables**
+
+- `apps/api/src/realtime/`:
+  - Redis Streams publisher (`XADD idrisi.tracks ...`).
+  - Socket.IO server mounted on the Fastify API.
+  - Redis adapter for Socket.IO so multiple API replicas share state.
+- `apps/worker/src/publish.ts` — publish on every successful track insert.
+- `apps/web/` `useLiveTracks` hook subscribes via Socket.IO.
+- Backpressure: bounded stream length (`MAXLEN ~ 100000`).
+
+**Definition of Done**
+
+- Opening `/` shows aircraft appearing within ~1s of ingestion.
+- Killing Redis stops the UI from updating; restarting resumes it.
+- No polling loop in the browser; verified via DevTools Network.
+- WebSocket connection events visible in OpenObserve.
+
+**Tests**
+
+- Vitest: publish/consume round-trip test (in-memory Redis mock).
+- Playwright: `live update arrives within 2s` test.
+- k6 or autocannon smoke: 100 concurrent clients, message latency p95
+  < 500ms.
+
+**Production-grade delta:** the platform is now event-driven — the
+right shape for 10K concurrent users per `README.md` §10.
+
+---
+
+## Plan 09 — AISStream WebSocket consumer (ships)
+
+**Status:** Not started. Anchored to `README.md` §9 Phase 2
+("AISStream WebSocket consumer").
+
+**Goal:** Add a second source via a different transport (WebSocket), to
+prove the ingestion abstraction generalizes.
+
+**Deliverables**
+
+- `apps/worker/src/jobs/aisstream.ts`:
+  - Connects to `wss://stream.aisstream.io/v0/stream` with API key from env.
+  - Subscribes to a configurable bbox.
+  - Same upsert path as OpenSky (`source='aisstream'`, `external_id=mmsi`).
+- AIS parser (MMSI, lat, lon, sog, cog, heading, vessel name).
+- Layer toggle UI on the web (aircraft / ships).
+
+**Definition of Done**
+
+- Ships appear on the map after the AISStream subscription is active.
+- Toggle in the UI hides/shows each layer.
+- `tracks` contains rows with `source='aisstream'`.
+
+**Tests**
+
+- Vitest: MMSI parser against a known fixture.
+- Integration: subscribe to a small bbox, assert ≥ 1 row within 60s.
+- Playwright: layer toggle test.
+
+**Production-grade delta:** second source, second transport — the
+ingest subsystem is now provably general, not OpenSky-shaped.
+
+---
+
+## Plan 10 — NASA FIRMS + USGS pollers (fires + earthquakes)
+
+**Status:** Not started. Anchored to `README.md` §9 Phase 2.
+
+**Goal:** Two more sources, both poller-shaped (REST, fixed cadence).
+Completes the "4 simultaneous live layers" deliverable from §9 Phase 2.
+
+**Deliverables**
+
+- `apps/worker/src/jobs/firms.ts` — every 15 min, NASA FIRMS CSV → `news_events`-style rows or new `fires` table.
+- `apps/worker/src/jobs/usgs.ts` — every 5 min, USGS GeoJSON feed → `news_events` or `earthquakes` table.
+- New map layers with category-appropriate icons (fire = orange, quake = concentric rings).
+- `cluster: true` for both layers at zoom < 6.
+
+**Definition of Done**
+
+- Fires and earthquakes appear on the map.
+- Toggle in UI hides/shows each.
+- Pollers are observable via OTel (`firms.fetch`, `firms.parse`,
+  `firms.upsert` spans + counter `firms.records_ingested_total`).
+
+**Tests**
+
+- Vitest: CSV parser, GeoJSON parser with golden fixtures.
+- Playwright: fire + quake layers render.
+
+**Production-grade delta:** four feeds, three transport types (REST,
+WebSocket, GeoJSON HTTP), one ingestion pattern — the abstraction is
+mature.
+
+---
+
+## Plan 11 — Geofence CRUD + H3 evaluation
+
+**Status:** Not started. Anchored to `README.md` §9 Phase 3.
+
+**Goal:** Analysts can draw polygons on the map; the system tracks which
+entities are inside.
+
+**Deliverables**
+
+- `apps/api/src/routers/geofences.ts` — CRUD via tRPC.
+- `apps/web/` polygon-drawing UI (Terra Draw or `@mapbox/mapbox-gl-draw`).
+- `packages/db/migrations/0003-geofences.sql` — table + GIST index (already
+  in `0001`, but add the `h3_covering` materialized column for fast
+  containment).
+- `apps/api/src/geo/contains.ts` — H3-based prefilter + PostGIS
+  `ST_Contains` for exact match.
+
+**Definition of Done**
+
+- Drawing a geofence and saving it appears in `psql`.
+- An entity whose current track point lies inside the geofence is
+  reported as `inside` by the API.
+- 1,000 entities × 100 geofences evaluation < 100ms (benchmarked).
+
+**Tests**
+
+- Vitest: H3 prefilter excludes the right cells (golden dataset).
+- Vitest: PostGIS exact match against known polygons.
+- Playwright: draw a polygon, save, see entities list update.
+
+**Production-grade delta:** geospatial math is now a published contract
+with a benchmark, not a one-off script.
+
+---
+
+## Plan 12 — Alert rules engine + notification dispatch
+
+**Status:** Not started. Anchored to `README.md` §9 Phase 3
+("Alert rules engine"; "Alert notifications").
+
+**Goal:** When entity X enters geofence Y, an alert row is created and a
+notification fires.
+
+**Deliverables**
+
+- `apps/worker/src/jobs/alert-evaluator.ts` — runs every 5s, evaluates
+  `entities` × active `geofences` × `rules`.
+- `packages/db/migrations/0004-rules.sql` — `rules` table (geofence_id,
+  entity_type filter, severity, channel).
+- `apps/api/src/notifications/` — dispatcher with adapters: `log`
+  (default), `webhook` (POST to URL), `email` (later).
+- In-app toast via Socket.IO.
+
+**Definition of Done**
+
+- Drawing a geofence, saving a rule "warn when any aircraft enters" —
+  moving an entity into it (manually or via real traffic) produces an
+  alert row and a toast.
+- Alerts table grows; unacknowledged count visible on the map.
+
+**Tests**
+
+- Vitest: rule evaluator with synthetic state transitions.
+- Playwright: rule → enter → toast → ack flow.
+
+**Production-grade delta:** the platform now produces *decisions*, not
+just data — the threshold from "dashboard" to "ops tool."
+
+---
+
+## Plan 13 — Historical playback + dead reckoning
+
+**Status:** Not started. Anchored to `README.md` §9 Phase 3
+("Historical playback timeline"; "Dead reckoning interpolation").
+
+**Goal:** Scrub through the last 24h. Interpolate between sparse
+updates (ships report every few seconds; aircraft every 30s+).
+
+**Deliverables**
+
+- `apps/api/src/routers/playback.ts` — `tracks.range(entityId, from, to)`.
+- Dead reckoning util in `packages/h3` or a new `packages/geo`:
+  - Linear interp between two `ts` for lat/lon (great-circle).
+  - Bearing interpolation for heading.
+- Playback UI: timeline scrubber + play/pause/speed (1×, 4×, 16×).
+
+**Definition of Done**
+
+- Scrubbing the timeline moves aircraft on the map.
+- Play at 16× covers 24h in ~90 minutes wall time.
+
+**Tests**
+
+- Vitest: dead-reckoning math (golden vectors).
+- Playwright: scrub to T-1h, screenshot, assert positions differ from T-0.
+
+**Production-grade delta:** the platform supports *forensic* review, not
+just live — defense/intel use case unlocked.
+
+---
+
+## Plan 14 — Heatmap + clustering polish
+
+**Status:** Not started. Anchored to `README.md` §9 Phase 3
+("Heatmap visualization").
+
+**Goal:** Visual depth: HexagonLayer + HeatmapLayer for density over
+time windows.
+
+**Deliverables**
+
+- Heatmap toggle per layer.
+- HexagonLayer aggregate at zoom < 6.
+
+**Definition of Done**
+
+- Switching between scatter / heatmap / hex looks distinct.
+- Performance: 100K tracks rendered at 30fps on a laptop.
+
+**Tests**
+
+- Playwright: visual regression for each mode.
+- Performance budget test (Lighthouse / `performance.now()`).
+
+**Production-grade delta:** rendering layer handles scale, the
+"100K entities" claim from `README.md` §10 is benchmarked, not asserted.
+
+---
+
+## Plan 15 — Natural-language query bar (LLM → structured)
+
+**Status:** Not started. Anchored to `README.md` §9 Phase 4
+("OpenAI/Anthropic natural language query bar").
+
+**Goal:** "Ships near a contested strait last 6h" → PostGIS query → map fly-to.
+
+**Deliverables**
+
+- `apps/api/src/routers/nlq.ts` — accepts a natural-language string,
+  calls Anthropic (or OpenAI) with a tool spec describing the available
+  query shapes, executes the returned filter, returns IDs + bbox.
+- UI: input bar, loading state, fly-to with `map.fitBounds(bbox)`.
+
+**Definition of Done**
+
+- Typing the example query above zooms the map to the contested strait
+  and renders matching ships.
+
+**Tests**
+
+- Vitest: LLM tool-call parser with fixture responses.
+- Playwright: type query, assert map moved.
+
+**Production-grade delta:** the "AI integration" line in `README.md`
+§10 / §11 is real — and the LLM is **never** given SQL; only typed
+shapes, which is the production-safe pattern.
+
+---
+
+## Plan 16 — Defense Polish: Auth.js + Cerbos + audit + classification
+
+**Status:** Not started. Anchored to `README.md` §9 Phase 4 (full).
+**Largest single plan; consider splitting if it grows.**
+
+**Goal:** Roles, immutable audit log, field-level classification.
+
+**Deliverables**
+
+- Auth.js (NextAuth) with email magic-link on `apps/web`.
+- Cerbos policy files for `analyst`, `operator`, `admin`, `auditor`.
+- `audit_log` writer middleware on every tRPC procedure:
+  - `prev_hash = sha256(prev_row.hash || row_json)` for tamper evidence.
+  - Append-only DB role with no UPDATE/DELETE permission.
+- Classification field on entities (`UNCLASS` / `FOO` / `SECRET`):
+  redaction middleware strips higher classifications per active role.
+- "View as" role switcher in dev only.
+
+**Definition of Done**
+
+- Logging in produces a session; UI reflects role.
+- Every entity view writes an `audit_log` row with a hash that
+  validates against the previous row.
+- Switching role hides SECRET entities from an analyst.
+- Deleting an audit_log row fails (DB role enforced).
+
+**Tests**
+
+- Vitest: hash chain integrity (alter a row, validation catches it).
+- Vitest: classification middleware unit tests for each role.
+- Playwright: login → switch role → assert redaction.
+
+**Production-grade delta:** the platform meets the §3 standards
+touchpoints (NIST 800-53, CMMC, ITAR-aware handling) at least
+structurally — the kind of thing a defense reviewer expects to see.
+
+---
+
+## Plan 17 — Production deploy + ADRs + observability graduation
+
+**Status:** Not started. Anchored to `README.md` §9 Phase 4
+("Deploy to Fly.io/Railway/DigitalOcean"; "ADRs in `/docs/adr/`").
+
+**Goal:** Ship it. Replace local dev with a real URL. Graduate
+observability to the Grafana stack per [`observability.md`](./observability.md).
+
+**Deliverables**
+
+- `infra/fly.toml` or equivalent for API, worker, web.
+- `infra/postgres.fly.toml` (managed) or self-host reference.
+- CI: GitHub Actions workflow running `pnpm -r typecheck && pnpm -r
+  test && pnpm -r e2e` on PR.
+- ADRs (in `design/adr-NNNN-*.md`):
+  - `adr-0001-opentelemetry-as-neutral-agent.md`
+  - `adr-0002-graduation-path-openobserve-to-grafana-stack.md`
+  - `adr-0003-why-h3-over-geohash.md`
+  - `adr-0004-why-maplibre-over-mapbox-gl.md`
+- `otel/collector.prod.yaml` exporting to Loki / Tempo / Mimir.
+- A README "Demo" section with GIF + URL.
+
+**Definition of Done**
+
+- A live URL renders the app.
+- `curl https://idrisi.example/healthz` returns 200.
+- Trivy / `pnpm audit` show no criticals.
+- Grafana dashboard URL is included in the repo README.
+
+**Tests**
+
+- E2E against the deployed URL (Playwright).
+- Load test (k6) at 1K concurrent users.
+- SBOM generation in CI; signed images.
+
+**Production-grade delta:** the project transitions from "works on my
+machine" to "deployed, observable, auditable" — exactly the §11 resume
+bullet.
+
+---
+
+## Production-grade dimensions, mapped
+
+Each plan hardens at least one of the dimensions below. This is the lens
+to use when reviewing whether a plan is "done."
+
+| Dimension           | Plans that move it |
+|---------------------|---|
+| Ingestion           | 06, 09, 10, 12 |
+| Persistence         | 04, 05, 03 |
+| API surface         | 06, 08, 11, 12, 15 |
+| UI / UX             | 07, 11, 13, 14, 15 |
+| Real-time           | 08, 12 |
+| Geospatial depth    | 03, 11, 14 |
+| Observability       | 00, 01, 02, 08, 12, 17 |
+| Testing rigor       | every plan |
+| Auth / RBAC / audit | 16 |
+| Deployment / ops    | 17 |
+
+Note that **observability now appears in 6 plans**, including the first
+three. Every later plan *inherits* the substrate rather than rebuilding it.
+
+---
+
+## Cross-cutting invariants (apply to every plan)
+
+1. **Neutrality of telemetry.** No app code references OpenObserve (or
+   any backend) by name. The OTel Collector is the seam. Enforced via
+   a build-time grep check (Plan 01).
+2. **Schema before code.** Migration files precede router/UI changes.
+3. **Tests before merge.** Each plan lands with green Vitest + Playwright.
+4. **Observability is a dependency, not an afterthought.** Every plan
+   uses `@idrisi/telemetry` and emits meaningful spans/metrics/logs.
+5. **Definition of Done is observable.** No plan is "done" on intent —
+   it is done on a successful `curl` / UI screenshot / DB query.
+6. **DRY across services.** Anything reused lives in `packages/*` from
+   Plan 01 onward.
+
+---
+
+## Suggested weekly cadence (8 weeks)
+
+- **Week 1:** Plans 00, 01, 02 (toolchain + telemetry + observability stack).
+- **Week 2:** Plans 03, 04, 05 (H3 + data plane + schema).
+- **Week 3:** Plans 06, 07 (first real ingest + first demo).
+- **Week 4:** Plans 08, 09, 10 (WebSocket fanout + multi-layer fusion).
+- **Week 5:** Plans 11, 12 (geofences + alerts).
+- **Week 6:** Plans 13, 14 (playback + heatmaps).
+- **Week 7:** Plan 15 (NLQ), start 16.
+- **Week 8:** Plan 16, 17.
+
+This is a guide, not a contract. Some plans finish early; some need an
+extra day. The order is the most important part: **observability first,
+data before UI, geo before alerts, defense polish last.**
+
+---
+
+## How to start
+
+The next user message should be: **"Let's start Plan NN."** At that
+point I will draft a focused plan file for Plan NN alone (single-file,
+self-contained, with concrete code), get approval, and execute.
+
+This sequencing — **observability-first roadmap, one plan at a time** —
+is how the project stays small and shippable at every step.
