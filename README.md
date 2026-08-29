@@ -461,9 +461,8 @@ Study these (respect licenses):
 |---|---|
 | [`design/observability.md`](./design/observability.md) | Accepted — phased rollout strategy (OpenObserve → Grafana stack → hardening) |
 | [`design/build-roadmap.md`](./design/build-roadmap.md) | Accepted — sequenced **18 plans (00–17), observability-first**, that deliver §9. Each plan is 1–3 days, end-to-end verifiable. |
-| `observability/` | **Phase 1 scaffold landed.** OpenObserve + OTel Collector + a Node/Fastify sample app. See [`observability/README.md`](./observability/README.md). Covers parts of Plans 00 and 04. |
 
-The observability scaffold is intentionally **minimal**: just enough to validate the OpenTelemetry-Collector-as-seam design before building real ingest services on top. Dashboards, alerts, and graduation to the Grafana stack are follow-up plans.
+`docs/` and `specs/` are intentionally empty placeholders — operational docs and concrete contracts will be added as components ship. See each folder's `README.md` for the conventions.
 
 ---
 
