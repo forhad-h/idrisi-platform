@@ -1,6 +1,6 @@
 # Build Roadmap — Small, Shippable, Production-Graded
 
-**Status:** Accepted (Plans 00–02 complete; Phase 1 in progress)
+**Status:** Accepted (Plans 00–03 complete; Phase 1 in progress)
 **Owner:** al-Idrisi core
 **Last verified:** 2026-12-18
 **Revision:** 2026-12-18 — reordered from observability-first to
@@ -225,7 +225,24 @@ foundation every later plan builds on.
 
 ## Plan 03 — Core schema + migrations runner
 
-**Status:** Not started. Anchored to `README.md` §8.
+**Status:** Complete. Built as [`packages/db`](../packages/db/README.md)
+(migrations + runner), row types in `packages/shared/src/types/`, and
+`apps/api/src/db/client.ts`. Notes on what was built:
+
+- `0001-init.sql` is §8 verbatim except `CREATE EXTENSION IF NOT EXISTS`
+  and the two `audit_log` hash columns, which `0002` adds as written
+  below; after `0002` every table is exactly §8's (a test checks the
+  live columns against the shared types).
+- `schema_migrations` also stores each file's sha256: an edited applied
+  migration stops the run. Each migration runs in one transaction under a
+  per-schema advisory lock, so concurrent runs are safe.
+- `\dt` lists the 6 tables below plus `schema_migrations` (and PostGIS's
+  `spatial_ref_sys` in `public`).
+- `int8` is parsed as `bigint` by both clients, so `tracks.h3_cell` is
+  exact; row types use the database's own snake_case column names.
+- The same PR added CI (`.github/workflows/ci.yml`): typecheck, lint and
+  unit tests, plus a database job that runs the Plan 02 infra check,
+  migrates twice and runs the database tests against the real image.
 
 **Goal:** Land the `entities`, `tracks`, `geofences`, `alerts`,
 `news_events`, `audit_log` tables with real, reproducible migration
@@ -777,8 +794,8 @@ observability to the Grafana stack per [`observability.md`](./observability.md).
 - `infra/fly.toml` or equivalent for API, worker, web.
 - `infra/postgres.fly.toml` (managed) or self-host reference.
 - CI: GitHub Actions workflow running `pnpm -r typecheck && pnpm -r
-  test && pnpm -r e2e` on PR. (Typecheck, lint and unit tests can move
-  into CI earlier, as soon as any plan wants them.)
+  test && pnpm -r e2e` on PR. (Typecheck, lint, unit and database tests
+  are already in CI since Plan 03; this plan adds E2E and deploy.)
 - ADRs (in `design/adr-NNNN-*.md`):
   - `adr-0001-opentelemetry-as-neutral-agent.md`
   - `adr-0002-graduation-path-openobserve-to-grafana-stack.md`

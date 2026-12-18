@@ -9,11 +9,15 @@
     "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {
+    "@idrisi/db": "workspace:*",
     "@types/node": "catalog:",
+    "@types/pg": "^8.23.1",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "dependencies": {
-    "@idrisi/h3": "workspace:*"
+    "@idrisi/h3": "workspace:*",
+    "@idrisi/shared": "workspace:*",
+    "pg": "^8.23.1"
   }
 }

@@ -462,6 +462,8 @@ Study these (respect licenses):
 | [`design/observability.md`](./design/observability.md) | Accepted — phased rollout strategy (OpenObserve → Grafana stack → hardening) |
 | [`design/build-roadmap.md`](./design/build-roadmap.md) | Accepted — sequenced **18 plans (00–17), map-first** (first live map slice, then telemetry), that deliver §9. Each plan is 1–3 days, end-to-end verifiable. |
 | `apps/`, `packages/`, root tooling | Plan 00 complete — pnpm monorepo with placeholder packages, shared strict TypeScript config, Vitest, ESLint, Prettier and a `Makefile`. Plan 01 complete — `packages/h3`. |
+| [`packages/db`](./packages/db/README.md) | Plan 03 complete — §8 schema as SQL migrations with a checksummed, idempotent runner (`pnpm db:migrate`, `pnpm db:reset`); shared row types in `packages/shared`; the API's typed `pg` pool. |
+| [CI](./.github/workflows/ci.yml) | Since Plan 03 — every PR and push to `main`: typecheck, lint, unit tests, the infra check, migrations and database tests. |
 | [`infra/`](./infra/README.md) | Plan 02 complete — Docker Compose data plane: Postgres 16 with PostGIS and TimescaleDB, plus Redis; `make up`, `make db/psql`, `make infra/check`. |
 
 `docs/` and `specs/` are intentionally empty placeholders — operational docs and concrete contracts will be added as components ship. See each folder's `README.md` for the conventions.
