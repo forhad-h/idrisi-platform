@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.next/
+coverage/
+pnpm-lock.yaml
+# Design docs, specs and READMEs are hand-formatted.
+*.md

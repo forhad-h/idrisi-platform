@@ -1,0 +1,16 @@
+{
+  "name": "@idrisi/shared",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared TypeScript types and runtime-free helpers",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

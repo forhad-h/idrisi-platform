@@ -1,0 +1,16 @@
+{
+  "name": "@idrisi/worker",
+  "version": "0.0.0",
+  "private": true,
+  "description": "BullMQ worker: scheduled source fetchers and alert evaluation",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

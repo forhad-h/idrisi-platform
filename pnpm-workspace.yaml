@@ -1,0 +1,15 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# One version of each shared dev tool across every workspace package.
+# Packages reference these with "catalog:" so versions never drift per plan.
+catalog:
+  "@types/node": ^22.20.8
+  typescript: ~6.0.3
+  vite: ^8.0.0
+  vitest: ^5.1.2
+
+# pnpm 10 blocks dependency build scripts unless they are listed here.
+onlyBuiltDependencies:
+  - esbuild
