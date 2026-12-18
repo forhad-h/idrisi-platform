@@ -7,13 +7,16 @@
 
 COMPOSE_FILES := $(wildcard infra/docker-compose.yml apps/docker-compose.yml)
 COMPOSE := docker compose --project-name idrisi $(foreach f,$(COMPOSE_FILES),-f $(f))
+# The data plane alone (Plan 02): Postgres + PostGIS + TimescaleDB, and Redis.
+INFRA := docker compose --project-name idrisi -f infra/docker-compose.yml
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down logs reset test e2e typecheck lint format
+.PHONY: help install up down logs reset test e2e typecheck lint format \
+	infra/up infra/down infra/check db/psql redis/cli
 
 help: ## List the available targets
 	@grep -E '^[a-zA-Z0-9_/-]+:.*?## ' $(MAKEFILE_LIST) | \
-		awk 'BEGIN {FS = ":.*?## "} {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+		awk 'BEGIN {FS = ":.*?## "} {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 install: ## Install workspace dependencies
 	pnpm install
@@ -49,6 +52,21 @@ ifeq ($(COMPOSE_FILES),)
 else
 	$(COMPOSE) down -v --remove-orphans
 endif
+
+infra/up: ## Start only the data plane (Postgres, Redis) and wait until healthy
+	$(INFRA) up -d --wait
+
+infra/down: ## Stop the data plane (keeps volumes)
+	$(INFRA) down
+
+infra/check: ## Start a throwaway data plane, assert versions and health, tear it down
+	scripts/check-infra.sh
+
+db/psql: ## Open psql in the running Postgres container
+	$(INFRA) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+redis/cli: ## Open redis-cli in the running Redis container
+	$(INFRA) exec redis redis-cli
 
 test: ## Run unit tests across the workspace
 	pnpm test

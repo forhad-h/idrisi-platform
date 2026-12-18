@@ -1,6 +1,6 @@
 # Build Roadmap — Small, Shippable, Production-Graded
 
-**Status:** Accepted (Plans 00–01 complete; Phase 1 in progress)
+**Status:** Accepted (Plans 00–02 complete; Phase 1 in progress)
 **Owner:** al-Idrisi core
 **Last verified:** 2026-12-18
 **Revision:** 2026-12-18 — reordered from observability-first to
@@ -179,7 +179,13 @@ written.
 
 ## Plan 02 — Data plane: Postgres + PostGIS + TimescaleDB + Redis (compose only)
 
-**Status:** Not started.
+**Status:** Complete. Built with `timescale/timescaledb-ha:pg16.16-ts2.32.3`
+(PostgreSQL 16.16, TimescaleDB 2.32.3, **PostGIS 3.7.0**) and
+`redis:7.4-alpine`; see [`infra/README.md`](../infra/README.md).
+PostGIS is 3.7 rather than the 3.4 written below: Timescale's current
+image ships 3.7, and the alternative (`postgis/postgis:16-3.4`, on Debian
+bullseye, plus TimescaleDB) means building and maintaining our own image.
+3.7 keeps the same 3.x API, so the DoD check asserts `3.x`.
 
 **Goal:** Bring up the durable data plane locally, with healthchecks and
 persistent volumes, ready for migrations in Plan 03.
@@ -195,13 +201,14 @@ persistent volumes, ready for migrations in Plan 03.
   - Named volumes: `idrisi-pg-data`, `idrisi-redis-data`.
 - `infra/README.md` with port table and connection strings (matching the
   `.env.example` defaults from Plan 00).
-- Root `Makefile` gains `infra/up`, `infra/down`, `db/psql`.
+- Root `Makefile` gains `infra/up`, `infra/down`, `db/psql` (as built,
+  also `infra/check` and `redis/cli`).
 
 **Definition of Done**
 
 - `make up` brings the stack up; both services healthy within 30s.
 - `make db/psql` opens psql.
-- `SELECT PostGIS_Version();` returns `3.4.x`.
+- `SELECT PostGIS_Version();` returns `3.4.x` (as built: `3.7`, see Status).
 - `SELECT extversion FROM pg_extension WHERE extname='timescaledb';` returns
   `2.x`.
 - `docker compose logs` shows Postgres and Redis startup with no errors.
@@ -228,7 +235,9 @@ tooling.
 
 - `packages/db/` package with:
   - `migrations/0001-init.sql` containing `README.md` §8 DDL verbatim
-    (PostGIS + TimescaleDB extensions, hypertables, indexes).
+    (PostGIS + TimescaleDB extensions, hypertables, indexes). Use
+    `CREATE EXTENSION IF NOT EXISTS`: Plan 02's init script already
+    enables all three extensions in the dev database.
   - `migrations/0002-audit-log-hash-chain.sql` adding `prev_hash` /
     `hash` columns to `audit_log` (used in Defense Polish).
   - A small `pnpm db:migrate` script using `postgres` (npm) to apply SQL

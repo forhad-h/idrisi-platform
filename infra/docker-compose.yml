@@ -1,0 +1,70 @@
+# al-Idrisi data plane (Plan 02): Postgres 16 with PostGIS and TimescaleDB,
+# plus Redis. `make up` (or `make infra/up`) starts it; see infra/README.md.
+#
+# Every value below has a default, so the stack runs without an env file.
+# To override, copy infra/.env.example to infra/.env (Compose reads it
+# automatically because this file lives in infra/).
+
+name: idrisi
+
+services:
+  postgres:
+    # Timescale's HA image ships PostgreSQL, TimescaleDB and PostGIS together.
+    # Pinned to an exact Postgres + TimescaleDB pair (PostGIS 3.7.0) so every
+    # machine runs the same versions. Bump deliberately, never by `latest`.
+    image: timescale/timescaledb-ha:pg16.16-ts2.32.3
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-idrisi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-idrisi}
+      POSTGRES_DB: ${POSTGRES_DB:-idrisi}
+      # Keep the database from phoning home.
+      TIMESCALEDB_TELEMETRY: "off"
+      # timescaledb-tune sizes memory settings; pin its inputs so the
+      # generated config is the same on every machine.
+      TS_TUNE_MEMORY: ${TS_TUNE_MEMORY:-1GB}
+      TS_TUNE_NUM_CPUS: ${TS_TUNE_NUM_CPUS:-2}
+    ports:
+      - "127.0.0.1:${IDRISI_PG_PORT:-5432}:5432"
+    volumes:
+      - idrisi-pg-data:/home/postgres/pgdata
+      - ./initdb.d/01-extensions.sh:/docker-entrypoint-initdb.d/01-extensions.sh:ro
+    healthcheck:
+      # Healthy only once the real server accepts TCP connections and the
+      # init scripts have created the extensions. (During init the image runs
+      # a temporary server on the Unix socket only, so a socket check would
+      # pass too early.)
+      test:
+        - CMD-SHELL
+        - >-
+          psql -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -tAc
+          "SELECT count(*) FROM pg_extension WHERE extname IN ('postgis','timescaledb','pgcrypto')"
+          | grep -qx 3
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    # Append-only file so streams and queues survive a restart.
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1000"]
+    ports:
+      - "127.0.0.1:${IDRISI_REDIS_PORT:-6379}:6379"
+    volumes:
+      - idrisi-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+volumes:
+  # Fixed names so the data is easy to find and survives `make down`.
+  # scripts/check-infra.sh overrides them to stay off your dev data.
+  idrisi-pg-data:
+    name: ${IDRISI_PG_VOLUME:-idrisi-pg-data}
+  idrisi-redis-data:
+    name: ${IDRISI_REDIS_VOLUME:-idrisi-redis-data}
