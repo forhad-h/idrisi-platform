@@ -1,6 +1,6 @@
 # Build Roadmap — Small, Shippable, Production-Graded
 
-**Status:** Accepted (Plan 00 complete; Phase 1 in progress)
+**Status:** Accepted (Plans 00–01 complete; Phase 1 in progress)
 **Owner:** al-Idrisi core
 **Last verified:** 2026-12-18
 **Revision:** 2026-12-18 — reordered from observability-first to
@@ -138,7 +138,7 @@ every subsequent plan consistent from day one — no per-plan config drift.
 
 ## Plan 01 — H3 indexing utility (`packages/h3`)
 
-**Status:** Not started. Anchored to `README.md` §5 (Geospatial), §9
+**Status:** Complete. Anchored to `README.md` §5 (Geospatial), §9
 Phase 1 ("H3 indexing utility"). Comes first because it's pure TypeScript
 with no external services — it sets the testing pattern every later
 package follows, and Plan 03's `tracks` insert needs it.
@@ -166,7 +166,7 @@ package follows, and Plan 03's `tracks` insert needs it.
 
 - Vitest unit tests covering:
   - known lat/lng → cell round-trips,
-  - kRing size = 3k² − 3k + 1,
+  - kRing size = 3k² + 3k + 1 (away from pentagons),
   - boundary returns a closed GeoJSON polygon,
   - compact/uncompact are inverse.
 
