@@ -9,7 +9,7 @@ Update freely as the design evolves.
 | File | Topic |
 |---|---|
 | [`observability.md`](./observability.md) | Observability stack — OpenObserve for dev, Grafana stack for prod, hardening layer for defense. |
-| [`build-roadmap.md`](./build-roadmap.md) | Sequenced 18-plan roadmap (Plans 00–17) that delivers `README.md` §9, **observability-first**. Each plan is 1–3 days, end-to-end verifiable, and moves the project from demo to production-grade. |
+| [`build-roadmap.md`](./build-roadmap.md) | Sequenced 18-plan roadmap (Plans 00–17) that delivers `README.md` §9, **map-first**: the first live map slice, then telemetry. Each plan is 1–3 days, end-to-end verifiable, and moves the project from demo to production-grade. |
 
 ## Conventions
 
