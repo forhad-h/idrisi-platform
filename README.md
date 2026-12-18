@@ -446,7 +446,7 @@ Study these (respect licenses):
 
 ## 13. Next Steps
 
-1. ☐ Initialize Git repo with monorepo structure (apps/web, apps/api, packages/shared)
+1. ☑ Initialize Git repo with monorepo structure (apps/web, apps/api, packages/shared)
 2. ☐ Set up Docker Compose for local dev
 3. ☐ Implement OpenSky fetcher (1 day, vertical slice)
 4. ☐ Write ADR-001: Why MapLibre over Mapbox GL?
@@ -460,7 +460,8 @@ Study these (respect licenses):
 | Area | State |
 |---|---|
 | [`design/observability.md`](./design/observability.md) | Accepted — phased rollout strategy (OpenObserve → Grafana stack → hardening) |
-| [`design/build-roadmap.md`](./design/build-roadmap.md) | Accepted — sequenced **18 plans (00–17), observability-first**, that deliver §9. Each plan is 1–3 days, end-to-end verifiable. |
+| [`design/build-roadmap.md`](./design/build-roadmap.md) | Accepted — sequenced **18 plans (00–17), map-first** (first live map slice, then telemetry), that deliver §9. Each plan is 1–3 days, end-to-end verifiable. |
+| `apps/`, `packages/`, root tooling | Plan 00 complete — pnpm monorepo with placeholder packages, shared strict TypeScript config, Vitest, ESLint, Prettier and a `Makefile`. |
 
 `docs/` and `specs/` are intentionally empty placeholders — operational docs and concrete contracts will be added as components ship. See each folder's `README.md` for the conventions.
 

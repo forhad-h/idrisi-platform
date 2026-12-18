@@ -50,3 +50,7 @@ secrets/
 *.pem
 *.key
 .puku/
+
+# Playwright
+playwright-report/
+test-results/
