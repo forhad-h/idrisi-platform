@@ -52,6 +52,10 @@ importers:
         version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8))
 
   apps/api:
+    dependencies:
+      '@idrisi/h3':
+        specifier: workspace:*
+        version: link:../../packages/h3
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -76,6 +80,10 @@ importers:
         version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8))
 
   apps/worker:
+    dependencies:
+      '@idrisi/h3':
+        specifier: workspace:*
+        version: link:../../packages/h3
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -88,6 +96,10 @@ importers:
         version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8))
 
   packages/h3:
+    dependencies:
+      h3-js:
+        specifier: ^4.5.0
+        version: 4.5.0
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -555,6 +567,10 @@ packages:
   globals@17.15.0:
     resolution: {integrity: sha512-OyBOdPnzu9B2lFpums9/4wcyNHx4haAxY2X5PgO9LqCvXJgKYMMr/1y4TU7om/vTy4eYqRsVes1ZTJEJYKap8Q==}
     engines: {node: '>=18'}
+
+  h3-js@4.5.0:
+    resolution: {integrity: sha512-uKmdPc+DuarnR+XqZxEuWOMw7KzzKROrx3MLeJpFnMOs78S9M5eZ+X5RieS9UcSFQqbeXzbfWuX/W9Pyajinqw==}
+    engines: {node: '>=4', npm: '>=3', yarn: '>=1.3.0'}
 
   hashery@1.5.1:
     resolution: {integrity: sha512-iZyKG96/JwPz1N55vj2Ie2vXbhu440zfUfJvSwEqEbeLluk7NnapfGqa7LH0mOsnDxTF85Mx8/dyR6HfqcbmbQ==}
@@ -1329,6 +1345,8 @@ snapshots:
       is-glob: 4.0.3
 
   globals@17.15.0: {}
+
+  h3-js@4.5.0: {}
 
   hashery@1.5.1:
     dependencies:

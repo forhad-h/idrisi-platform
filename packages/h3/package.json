@@ -4,9 +4,18 @@
   "private": true,
   "description": "H3 hexagonal indexing helpers",
   "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "h3-js": "^4.5.0"
   },
   "devDependencies": {
     "@types/node": "catalog:",
