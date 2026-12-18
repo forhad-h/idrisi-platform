@@ -12,7 +12,7 @@ INFRA := docker compose --project-name idrisi -f infra/docker-compose.yml
 
 .DEFAULT_GOAL := help
 .PHONY: help install up down logs reset test e2e typecheck lint format \
-	infra/up infra/down infra/check db/psql redis/cli
+	infra/up infra/down infra/check db/psql db/migrate db/reset redis/cli
 
 help: ## List the available targets
 	@grep -E '^[a-zA-Z0-9_/-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -64,6 +64,12 @@ infra/check: ## Start a throwaway data plane, assert versions and health, tear i
 
 db/psql: ## Open psql in the running Postgres container
 	$(INFRA) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+db/migrate: ## Apply pending database migrations (DATABASE_URL, default: the dev database)
+	pnpm db:migrate
+
+db/reset: ## Drop and recreate the dev database, then migrate (destroys its data)
+	pnpm db:reset
 
 redis/cli: ## Open redis-cli in the running Redis container
 	$(INFRA) exec redis redis-cli

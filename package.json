@@ -15,7 +15,9 @@
     "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck",
     "test": "vitest run",
     "e2e": "pnpm -r --if-present e2e",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "db:migrate": "pnpm -F @idrisi/db migrate",
+    "db:reset": "pnpm -F @idrisi/db reset"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

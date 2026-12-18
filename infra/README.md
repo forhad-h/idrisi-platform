@@ -60,7 +60,7 @@ When the Postgres volume is new, the image runs its init scripts once:
    `postgis`, `timescaledb` and `pgcrypto` in the app database
    (`IF NOT EXISTS`).
 
-The schema itself is not created here: that is Plan 03's migrations.
+The schema itself is not created here: run `make db/migrate` (Plan 03, [`packages/db`](../packages/db/README.md)).
 Because the init scripts run only on a new volume, use `make reset` to
 re-run them.
 
