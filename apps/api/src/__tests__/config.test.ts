@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+
+import { ApiConfigError, apiConfigFromEnv } from "../config.js";
+
+const DATABASE_URL = "postgres://idrisi:idrisi@localhost:5432/idrisi";
+
+describe("apiConfigFromEnv", () => {
+  it("defaults to port 4000 on all interfaces", () => {
+    expect(apiConfigFromEnv({ DATABASE_URL })).toEqual({
+      host: "0.0.0.0",
+      port: 4000,
+      logLevel: "info",
+      corsOrigins: [],
+      db: { connectionString: DATABASE_URL, max: 10 },
+    });
+  });
+
+  it("reads host, port, log level and CORS origins", () => {
+    const config = apiConfigFromEnv({
+      DATABASE_URL,
+      API_HOST: "127.0.0.1",
+      API_PORT: "4100",
+      LOG_LEVEL: "debug",
+      CORS_ORIGIN: "http://localhost:3000, https://idrisi.example ,",
+    });
+    expect(config).toMatchObject({
+      host: "127.0.0.1",
+      port: 4100,
+      logLevel: "debug",
+      corsOrigins: ["http://localhost:3000", "https://idrisi.example"],
+    });
+  });
+
+  it.each([
+    [{ DATABASE_URL, API_PORT: "0" }, /API_PORT/],
+    [{ DATABASE_URL, API_PORT: "http" }, /API_PORT/],
+    [{ DATABASE_URL, LOG_LEVEL: "trace" }, /LOG_LEVEL/],
+  ])("rejects %j", (env, message) => {
+    expect(() => apiConfigFromEnv(env)).toThrow(ApiConfigError);
+    expect(() => apiConfigFromEnv(env)).toThrow(message);
+  });
+
+  it("requires DATABASE_URL", () => {
+    expect(() => apiConfigFromEnv({})).toThrow(/DATABASE_URL is not set/);
+  });
+});

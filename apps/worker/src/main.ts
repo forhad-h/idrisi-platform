@@ -1,0 +1,128 @@
+/**
+ * Worker entry point: reads the environment, connects to Postgres and Redis,
+ * starts the OpenSky schedule, and shuts down cleanly on SIGTERM / SIGINT.
+ *
+ *   pnpm -F @idrisi/worker dev     # watch mode, from source
+ *   node dist/main.js              # the bundled container entry point
+ */
+import { Redis } from "ioredis";
+
+import { connect, createJsonLogger, redactUrl } from "@idrisi/db";
+
+import { ConfigError, configFromEnv } from "./config.js";
+import { runOpenSkyTick, type BackoffStore } from "./jobs/opensky.js";
+import { bboxAreaSqDeg, creditsPerRequest } from "./opensky/bbox.js";
+import { OpenSkyClient } from "./opensky/client.js";
+import { OPENSKY_QUEUE, OPENSKY_SCHEDULER_ID, startSchedule } from "./queue.js";
+
+const SERVICE = "idrisi-worker";
+const BACKOFF_KEY = "idrisi:opensky:backoff-until";
+
+function redisBackoff(redis: Redis): BackoffStore {
+  return {
+    async get() {
+      const value = await redis.get(BACKOFF_KEY);
+      return value === null ? null : Number(value);
+    },
+    async set(untilMs) {
+      const ttl = Math.max(1, Math.ceil(untilMs - Date.now()));
+      await redis.set(BACKOFF_KEY, String(untilMs), "PX", ttl);
+    },
+  };
+}
+
+async function main(): Promise<void> {
+  let config;
+  try {
+    config = configFromEnv();
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      createJsonLogger(SERVICE)({
+        level: "error",
+        msg: "invalid configuration",
+        detail: error.message,
+      });
+      process.exitCode = 1;
+      return;
+    }
+    throw error;
+  }
+  const log = createJsonLogger(SERVICE, { minLevel: config.logLevel });
+  const { opensky } = config;
+
+  const sql = connect(config.databaseUrl, {
+    max: config.databasePoolMax,
+    applicationName: SERVICE,
+    log,
+  });
+  // BullMQ needs maxRetriesPerRequest: null for its blocking commands.
+  const redis = new Redis(config.redisUrl, { maxRetriesPerRequest: null });
+  redis.on("error", (error) => log({ level: "warn", msg: "redis error", detail: error.message }));
+
+  const client = new OpenSkyClient({
+    apiUrl: opensky.apiUrl,
+    tokenUrl: opensky.tokenUrl,
+    timeoutMs: opensky.timeoutMs,
+    ...(opensky.credentials ? { credentials: opensky.credentials } : {}),
+  });
+
+  log({
+    level: "info",
+    msg: "worker starting",
+    database_url: redactUrl(config.databaseUrl),
+    opensky_enabled: opensky.enabled,
+    opensky_auth: client.auth,
+    opensky_bbox: opensky.bbox,
+    opensky_bbox_sq_deg: Number(bboxAreaSqDeg(opensky.bbox).toFixed(2)),
+    opensky_credits_per_request: creditsPerRequest(opensky.bbox),
+    opensky_interval_ms: opensky.intervalMs,
+    h3_resolution: config.h3Resolution,
+  });
+
+  const schedule = await startSchedule({
+    connection: redis,
+    queueName: OPENSKY_QUEUE,
+    schedulerId: OPENSKY_SCHEDULER_ID,
+    everyMs: opensky.intervalMs,
+    enabled: opensky.enabled,
+    log,
+    run: () =>
+      runOpenSkyTick({
+        client,
+        sql,
+        bbox: opensky.bbox,
+        resolution: config.h3Resolution,
+        log,
+        backoff: redisBackoff(redis),
+      }),
+  });
+
+  let stopping = false;
+  const stop = async (signal: string) => {
+    if (stopping) return;
+    stopping = true;
+    log({ level: "info", msg: "worker stopping", signal });
+    try {
+      await schedule.close();
+      await sql.end({ timeout: 5 });
+      redis.disconnect();
+      log({ level: "info", msg: "worker stopped" });
+    } catch (error) {
+      log({ level: "error", msg: "unclean shutdown", detail: (error as Error).message });
+      process.exitCode = 1;
+    }
+  };
+  process.once("SIGTERM", () => void stop("SIGTERM"));
+  process.once("SIGINT", () => void stop("SIGINT"));
+}
+
+main().catch((error: unknown) => {
+  const err = error instanceof Error ? error : new Error(String(error));
+  createJsonLogger(SERVICE)({
+    level: "error",
+    msg: "worker crashed",
+    error: err.name,
+    detail: err.message,
+  });
+  process.exit(1);
+});

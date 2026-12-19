@@ -5,7 +5,8 @@ import { defineConfig } from "vitest/config";
 // later; until then each one runs with Vitest's defaults.
 export default defineConfig({
   test: {
-    projects: ["apps/*", "packages/*"],
+    // apps/ also holds docker-compose.yml, which is not a project.
+    projects: ["apps/*", "packages/*", "!apps/docker-compose.yml"],
     passWithNoTests: true,
   },
 });

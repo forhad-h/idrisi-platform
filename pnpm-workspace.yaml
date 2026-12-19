@@ -13,3 +13,8 @@ catalog:
 # pnpm 10 blocks dependency build scripts unless they are listed here.
 onlyBuiltDependencies:
   - esbuild
+
+# Optional native speed-ups that work without their build step; listed so
+# pnpm stops warning about them.
+ignoredBuiltDependencies:
+  - msgpackr-extract

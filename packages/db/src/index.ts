@@ -16,7 +16,16 @@ export {
   readMigrations,
   type MigrationFile,
 } from "./files.js";
-export { jsonLogger, silentLogger, type LogLevel, type LogRecord, type Logger } from "./log.js";
+export {
+  createJsonLogger,
+  isLogLevel,
+  jsonLogger,
+  silentLogger,
+  type JsonLoggerOptions,
+  type LogLevel,
+  type LogRecord,
+  type Logger,
+} from "./log.js";
 export {
   MIGRATIONS_TABLE,
   MigrationChecksumError,

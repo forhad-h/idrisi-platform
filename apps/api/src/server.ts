@@ -1,0 +1,98 @@
+/**
+ * The Fastify server: tRPC under `/trpc`, and `GET /healthz`.
+ *
+ * `buildServer` takes its database and logger settings as arguments, so
+ * tests run it with `inject()` against a throwaway schema or a stub.
+ */
+import cors from "@fastify/cors";
+import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from "@trpc/server/adapters/fastify";
+import Fastify, { LogController, type FastifyInstance } from "fastify";
+
+import type { Queryable } from "./db/client.js";
+import { appRouter, type AppRouter } from "./routers/index.js";
+
+export interface ServerOptions {
+  readonly db: Queryable;
+  /** Pino level, or false for no logs (tests). @default "info" */
+  readonly logLevel?: "debug" | "info" | "warn" | "error" | false;
+  readonly corsOrigins?: readonly string[];
+  /** `/healthz` reports the database down after this long. @default 2000 */
+  readonly healthTimeoutMs?: number;
+}
+
+export const SERVICE = "idrisi-api";
+
+async function pingDb(db: Queryable, timeoutMs: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      db.query("SELECT 1"),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`no answer within ${timeoutMs} ms`)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
+  const level = options.logLevel ?? "info";
+  const app = Fastify({
+    logger:
+      level === false
+        ? false
+        : {
+            level,
+            // Same line shape as the worker's logs: ISO time, service, level name.
+            base: { service: SERVICE },
+            timestamp: () => `,"time":"${new Date().toISOString()}"`,
+            formatters: { level: (label) => ({ level: label }) },
+          },
+    // One line per request from the onResponse hook below, instead of two.
+    logController: new LogController({ disableRequestLogging: true }),
+  });
+
+  app.addHook("onResponse", async (request, reply) => {
+    const record = {
+      method: request.method,
+      url: request.url,
+      status: reply.statusCode,
+      duration_ms: Math.round(reply.elapsedTime),
+    };
+    if (request.url === "/healthz" && reply.statusCode === 200) {
+      request.log.debug(record, "request");
+    } else {
+      request.log.info(record, "request");
+    }
+  });
+
+  if (options.corsOrigins && options.corsOrigins.length > 0) {
+    await app.register(cors, { origin: [...options.corsOrigins] });
+  }
+
+  app.get("/healthz", async (request, reply) => {
+    try {
+      await pingDb(options.db, options.healthTimeoutMs ?? 2000);
+      return { status: "ok", db: "ok" };
+    } catch (error) {
+      request.log.warn({ detail: (error as Error).message }, "healthz: database unreachable");
+      return reply.code(503).send({ status: "error", db: "unreachable" });
+    }
+  });
+
+  await app.register(fastifyTRPCPlugin, {
+    prefix: "/trpc",
+    trpcOptions: {
+      router: appRouter,
+      createContext: () => ({ db: options.db }),
+      onError({ error, path }) {
+        if (error.code === "INTERNAL_SERVER_ERROR") {
+          app.log.error({ path, detail: error.message }, "trpc error");
+        }
+      },
+    },
+  } satisfies FastifyTRPCPluginOptions<AppRouter>);
+
+  return app;
+}

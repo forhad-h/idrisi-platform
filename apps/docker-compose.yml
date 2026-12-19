@@ -1,0 +1,67 @@
+# al-Idrisi app containers (Plan 04): the worker and the API, on top of the
+# data plane in infra/docker-compose.yml. `make up` starts both files
+# together; this file is not meant to run on its own.
+#
+# Paths here resolve from the first compose file's folder (infra/ under
+# `make up`, apps/ on its own), so `..` is the repository root either way.
+#
+# Optional settings, such as OpenSky credentials or another bounding box,
+# go in apps/worker/.env and apps/api/.env (copy the .env.example files).
+# The database and Redis addresses below always win, because inside the
+# compose network they are the service names, not localhost.
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://${POSTGRES_USER:-idrisi}:${POSTGRES_PASSWORD:-idrisi}@postgres:5432/${POSTGRES_DB:-idrisi}
+  REDIS_URL: redis://redis:6379
+
+services:
+  # Applies pending SQL migrations once, then exits. The worker and the API
+  # start only after it succeeds, so they never see an old schema.
+  migrate:
+    build:
+      context: ..
+      dockerfile: apps/worker/Dockerfile
+    image: idrisi-worker:dev
+    command: ["node", "--enable-source-maps", "dist/migrate.js", "migrate"]
+    environment:
+      <<: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  worker:
+    build:
+      context: ..
+      dockerfile: apps/worker/Dockerfile
+    image: idrisi-worker:dev
+    restart: unless-stopped
+    env_file:
+      - path: ../apps/worker/.env
+        required: false
+    environment:
+      <<: *app-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    image: idrisi-api:dev
+    restart: unless-stopped
+    env_file:
+      - path: ../apps/api/.env
+        required: false
+    environment:
+      <<: *app-env
+      API_HOST: 0.0.0.0
+      API_PORT: "4000"
+    ports:
+      - "127.0.0.1:${IDRISI_API_PORT:-4000}:4000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully

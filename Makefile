@@ -25,11 +25,11 @@ define no_stacks
 	@echo "No compose stacks yet (looked for infra/docker-compose.yml, apps/docker-compose.yml). Nothing to $(1)."
 endef
 
-up: ## Start every compose stack that exists
+up: ## Start every compose stack that exists (rebuilds app images when code changed)
 ifeq ($(COMPOSE_FILES),)
 	$(call no_stacks,start)
 else
-	$(COMPOSE) up -d --wait
+	$(COMPOSE) up -d --wait --build
 endif
 
 down: ## Stop the compose stacks (keeps volumes)

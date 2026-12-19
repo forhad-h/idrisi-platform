@@ -1,6 +1,48 @@
 # @idrisi/worker
 
-BullMQ worker that runs the scheduled source fetchers (OpenSky, AISStream, NASA FIRMS, USGS) and the alert evaluator.
+BullMQ worker that runs the scheduled source fetchers (OpenSky now; AISStream, NASA FIRMS and USGS later) and, from Plan 12, the alert evaluator.
 
-**Status:** placeholder from [Plan 00](../../design/build-roadmap.md#plan-00--repository-scaffolding-monorepo--root-tooling).
-Source arrives in Plan 01 (telemetry bootstrap) and Plan 06 (OpenSky fetcher). Copy `.env.example` to `.env` for local settings.
+**Status:** OpenSky fetcher from [Plan 04](../../design/build-roadmap.md#plan-04--opensky-fetcher-bullmq-scheduled-job--entities-api).
+Copy `.env.example` to `.env` for local settings.
+
+## Running it
+
+- `make up` builds the image and runs the worker next to Postgres, Redis and the API
+  (a one-shot `migrate` container applies the schema first). `make logs` follows it.
+- Outside Docker: `make infra/up && pnpm db:migrate`, then `pnpm -F @idrisi/worker dev`.
+
+Every fetch logs one JSON line with `"msg":"opensky fetch"`: the outcome
+(`stored`, `rate_limited`, `backing_off`, `http_error` or `error`), the HTTP
+status, the records received, the entities inserted and updated, the track
+points inserted, the rows skipped and the duration.
+
+## OpenSky
+
+- `GET {OPENSKY_API_URL}/states/all` for `OPENSKY_BBOX` every `OPENSKY_INTERVAL_MS`
+  (default New York City, every 30s). One BullMQ job scheduler, so several worker
+  replicas still fetch once per interval.
+- Anonymous by default. With `OPENSKY_CLIENT_ID` and `OPENSKY_CLIENT_SECRET` set,
+  it fetches an OAuth2 token (client credentials), caches it until shortly
+  before it expires, and retries once with a new token on a 401.
+- On a 429 the worker stores OpenSky's retry time in Redis and skips ticks until
+  then. Anonymous access (400 credits a day) covers about 3 hours at 30s; an
+  account's API client (4,000 a day) covers the whole day. See `.env.example`.
+
+## Code
+
+| Path | What it does |
+|---|---|
+| `src/opensky/state-vector.ts` | Parses the `states/all` body and maps each state vector to an observation (callsign trimmed, ICAO24 lower-cased, H3 cell precomputed). Rows without a position are skipped and counted. |
+| `src/opensky/client.ts` | HTTP client: anonymous or OAuth2, timeouts, rate-limit headers. |
+| `src/store/observations.ts` | Source-neutral writer: upserts `entities` on `(source, external_id)` and inserts `tracks` points, skipping any `(entity_id, ts)` already stored, in one transaction. Re-running a fetch adds nothing. |
+| `src/jobs/opensky.ts` | One tick: backoff check, fetch, parse, store, log. |
+| `src/queue.ts` | BullMQ queue, job scheduler and worker (concurrency 1). |
+| `src/main.ts` | Entry point; reads the environment (`src/config.ts`) and shuts down cleanly on SIGTERM. |
+
+## Tests
+
+`pnpm -F @idrisi/worker test`. The parser, client and tick use fixtures in
+OpenSky's documented shape (`src/opensky/__fixtures__`), never the live API.
+With `TEST_DATABASE_URL` set, a tick runs against a real database (idempotency,
+updates, the H3 index); with `TEST_REDIS_URL`, the BullMQ schedule runs for real.
+`OPENSKY_LIVE=1` adds one tick against the real OpenSky API.

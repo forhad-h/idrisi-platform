@@ -1,6 +1,6 @@
 # Build Roadmap — Small, Shippable, Production-Graded
 
-**Status:** Accepted (Plans 00–03 complete; Phase 1 in progress)
+**Status:** Accepted (Plans 00–04 complete; Phase 1 in progress)
 **Owner:** al-Idrisi core
 **Last verified:** 2026-12-18
 **Revision:** 2026-12-18 — reordered from observability-first to
@@ -288,9 +288,30 @@ machines; types are shared between API/worker/web — no string drift.
 
 ## Plan 04 — OpenSky fetcher (BullMQ scheduled job) + entities API
 
-**Status:** Not started. Anchored to `README.md` §9 Phase 1
-("OpenSky fetcher, every 30s"). The first plan that produces *real*
-domain data.
+**Status:** Complete. Built in [`apps/worker`](../apps/worker/README.md)
+and [`apps/api`](../apps/api/README.md), run by `apps/docker-compose.yml`.
+Anchored to `README.md` §9 Phase 1 ("OpenSky fetcher, every 30s"). Notes
+on what was built:
+
+- Anonymous OpenSky by default; OAuth2 client credentials
+  (`OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET`) are optional. Anonymous
+  access allows 400 credits a day, about 3 hours of 30s fetches; a 429
+  makes the worker wait for OpenSky's retry time (kept in Redis).
+- Track points are deduplicated on `(entity_id, ts)`, so a repeated
+  OpenSky snapshot adds nothing. The writer is source-neutral for later
+  feeds.
+- `tracks.recent` takes `entityId` as optional (all entities when
+  omitted, over at most a day) and `sinceMs` as epoch ms.
+  `entities.list` returns each entity's newest point and takes filters.
+  On the wire, times are ISO strings and `h3_cell` is hex.
+- The apps are bundled with esbuild into one file each (workspace
+  packages export TypeScript); alpine final images. A one-shot
+  `migrate` service applies the schema before the worker and API start,
+  and `make up` now rebuilds the images when code changed.
+- Tests use fixtures in OpenSky's documented shape. The real-network
+  tick is opt-in (`OPENSKY_LIVE=1`), and CI's `stack` job runs
+  `make up` against the live API instead, so a rate-limited runner
+  doesn't fail every PR.
 
 **Goal:** Real ingest. Pull OpenSky states-all every 30s, write to
 `entities` + `tracks`, expose a typed query endpoint.
@@ -329,6 +350,8 @@ domain data.
 - Vitest unit test: parser correctly maps OpenSky state vector → row.
 - Vitest unit test: upsert is idempotent under repeated runs.
 - Integration test (real network): one fetcher tick, asserts DB rows.
+  (As built: a database tick on fixtures in every run, a live tick
+  opt-in, and live `make up` in CI's `stack` job.)
 
 **Production-grade delta:** the platform now has real ingest, real
 persistence, real query — not a mock.
