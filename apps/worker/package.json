@@ -5,15 +5,24 @@
   "description": "BullMQ worker: scheduled source fetchers and alert evaluation",
   "type": "module",
   "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "node ../../scripts/bundle.mjs src/main.ts dist/worker.js",
+    "start": "node --enable-source-maps dist/worker.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "tsx": "^4.23.16",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "dependencies": {
-    "@idrisi/h3": "workspace:*"
+    "@idrisi/db": "workspace:*",
+    "@idrisi/h3": "workspace:*",
+    "@idrisi/shared": "workspace:*",
+    "bullmq": "^6.7.16",
+    "ioredis": "^6.2.0",
+    "postgres": "^4.3.0"
   }
 }

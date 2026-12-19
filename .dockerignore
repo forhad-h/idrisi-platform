@@ -1,0 +1,13 @@
+# Keep the image build context small and free of local state.
+**/node_modules
+**/dist
+**/coverage
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+design
+docs
+specs
+*.log

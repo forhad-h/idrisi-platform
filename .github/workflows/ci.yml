@@ -2,7 +2,9 @@
 #
 #   verify    install (frozen lockfile), typecheck, lint, unit tests
 #   database  the Plan 02 infra check, then migrations and the database
-#             integration tests against the real data-plane image
+#             and Redis integration tests against the real data-plane images
+#   stack     builds the app images and runs `make up`: the worker fetches
+#             from the real OpenSky API and the API answers (Plan 04)
 #
 # Both jobs read the Node version from .nvmrc and pnpm from package.json's
 # packageManager field, so CI runs exactly what developers run.
@@ -46,6 +48,10 @@ jobs:
       # Matches infra/docker-compose.yml's defaults (dev-only credentials).
       DATABASE_URL: postgres://idrisi:idrisi@localhost:5432/idrisi
       TEST_DATABASE_URL: postgres://idrisi:idrisi@localhost:5432/idrisi
+      TEST_REDIS_URL: redis://localhost:6379
+      # Postgres took 21s to turn healthy on a runner against the 30s
+      # default; leave room for a slow runner.
+      CHECK_INFRA_HEALTHY_WITHIN: 60
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -61,11 +67,45 @@ jobs:
       # Twice: the second run must apply nothing (idempotency).
       - run: pnpm db:migrate
       - run: pnpm db:migrate
-      - name: Unit + database integration tests
+      - name: Unit + database and Redis integration tests
         run: pnpm test
       - name: Postgres logs
         if: failure()
         run: docker compose --project-name idrisi -f infra/docker-compose.yml logs --no-color postgres
       - name: Stop the data plane
+        if: always()
+        run: make reset
+
+  stack:
+    name: make up smoke test (app images, live OpenSky)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the images and start everything
+        run: make up
+      - name: API health
+        run: curl -fsS http://localhost:4000/healthz
+      - name: Worker fetches from OpenSky
+        # The first fetch runs as soon as the worker starts. Any outcome
+        # passes (OpenSky may rate-limit a shared runner); the line shows
+        # what the real API answered.
+        run: |
+          for i in $(seq 1 30); do
+            line=$(docker compose --project-name idrisi -f infra/docker-compose.yml -f apps/docker-compose.yml \
+              logs --no-color --no-log-prefix worker | grep '"msg":"opensky fetch"' | tail -1)
+            if [ -n "$line" ]; then echo "$line"; exit 0; fi
+            sleep 2
+          done
+          echo "no fetch logged within 60s" >&2
+          exit 1
+      - name: Entities and tracks endpoints answer
+        run: |
+          curl -fsS 'http://localhost:4000/trpc/entities.list?input=%7B%22limit%22%3A3%7D' | head -c 2000; echo
+          curl -fsS 'http://localhost:4000/trpc/tracks.recent?input=%7B%22limit%22%3A3%7D' | head -c 2000; echo
+      - name: Container logs
+        if: always()
+        run: docker compose --project-name idrisi -f infra/docker-compose.yml -f apps/docker-compose.yml logs --no-color --tail=100
+      - name: Stop everything
         if: always()
         run: make reset

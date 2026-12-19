@@ -1,0 +1,155 @@
+/**
+ * The worker's settings, read once from the environment at startup. Every
+ * variable is listed in `.env.example`; a bad value stops the process with a
+ * message that names it, instead of a fetcher misbehaving later.
+ */
+import { DEV_DATABASE_URL, isLogLevel, type LogLevel } from "@idrisi/db";
+import { DEFAULT_RESOLUTION, MAX_RESOLUTION } from "@idrisi/h3";
+
+import { parseBbox, type Bbox } from "./opensky/bbox.js";
+
+/** Thrown when a setting in the environment is missing or invalid. */
+export class ConfigError extends Error {
+  override readonly name = "ConfigError";
+}
+
+/** OAuth2 client credentials for OpenSky (both or neither). */
+export interface OpenSkyCredentials {
+  readonly clientId: string;
+  readonly clientSecret: string;
+}
+
+export interface OpenSkyConfig {
+  /** `OPENSKY_ENABLED` (default true). `false` keeps the scheduler off. */
+  readonly enabled: boolean;
+  readonly bbox: Bbox;
+  readonly intervalMs: number;
+  /** Absent: anonymous access. */
+  readonly credentials?: OpenSkyCredentials;
+  /** `OPENSKY_API_URL`, the REST base. Overridable for tests and proxies. */
+  readonly apiUrl: string;
+  /** `OPENSKY_TOKEN_URL`, the OAuth2 token endpoint. */
+  readonly tokenUrl: string;
+  /** `OPENSKY_TIMEOUT_MS`: one HTTP request's limit. */
+  readonly timeoutMs: number;
+}
+
+export interface WorkerConfig {
+  readonly logLevel: LogLevel;
+  readonly databaseUrl: string;
+  readonly databasePoolMax: number;
+  readonly redisUrl: string;
+  readonly h3Resolution: number;
+  readonly opensky: OpenSkyConfig;
+}
+
+/** New York City, matching `.env.example` and README §9 Phase 1. */
+export const DEFAULT_OPENSKY_BBOX = "40.4,-74.3,41.0,-73.6";
+export const DEFAULT_OPENSKY_INTERVAL_MS = 30_000;
+export const DEFAULT_OPENSKY_API_URL = "https://opensky-network.org/api";
+export const DEFAULT_OPENSKY_TOKEN_URL =
+  "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token";
+/** OpenSky's anonymous data refreshes every 10 s; polling faster only spends quota. */
+export const MIN_OPENSKY_INTERVAL_MS = 5_000;
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+function read(env: Env, name: string): string | undefined {
+  const value = env[name]?.trim();
+  return value ? value : undefined;
+}
+
+function integer(env: Env, name: string, fallback: number, min: number, max: number): number {
+  const raw = read(env, name);
+  if (raw === undefined) return fallback;
+  const value = Number(raw);
+  if (!/^-?\d+$/.test(raw) || !Number.isSafeInteger(value) || value < min || value > max) {
+    throw new ConfigError(
+      `${name} must be an integer from ${min} to ${max}, got ${JSON.stringify(raw)}`,
+    );
+  }
+  return value;
+}
+
+function boolean(env: Env, name: string, fallback: boolean): boolean {
+  const raw = read(env, name)?.toLowerCase();
+  if (raw === undefined) return fallback;
+  if (["1", "true", "yes", "on"].includes(raw)) return true;
+  if (["0", "false", "no", "off"].includes(raw)) return false;
+  throw new ConfigError(`${name} must be true or false, got ${JSON.stringify(raw)}`);
+}
+
+function httpUrl(env: Env, name: string, fallback: string): string {
+  const raw = read(env, name) ?? fallback;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new ConfigError(`${name} is not a valid URL: ${JSON.stringify(raw)}`);
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new ConfigError(`${name} must be an http(s) URL, got ${JSON.stringify(raw)}`);
+  }
+  return raw.replace(/\/+$/, "");
+}
+
+function credentials(env: Env): OpenSkyCredentials | undefined {
+  const clientId = read(env, "OPENSKY_CLIENT_ID");
+  const clientSecret = read(env, "OPENSKY_CLIENT_SECRET");
+  if (clientId === undefined && clientSecret === undefined) return undefined;
+  if (clientId === undefined || clientSecret === undefined) {
+    throw new ConfigError(
+      "Set both OPENSKY_CLIENT_ID and OPENSKY_CLIENT_SECRET for OAuth2, or neither for anonymous access",
+    );
+  }
+  return { clientId, clientSecret };
+}
+
+export function configFromEnv(env: Env = process.env): WorkerConfig {
+  const logLevel = read(env, "LOG_LEVEL") ?? "info";
+  if (!isLogLevel(logLevel)) {
+    throw new ConfigError(
+      `LOG_LEVEL must be debug, info, warn or error, got ${JSON.stringify(logLevel)}`,
+    );
+  }
+
+  const databaseUrl = read(env, "DATABASE_URL") ?? DEV_DATABASE_URL;
+  if (!/^postgres(ql)?:\/\//.test(databaseUrl)) {
+    throw new ConfigError("DATABASE_URL must start with postgres:// or postgresql://");
+  }
+  const redisUrl = read(env, "REDIS_URL") ?? "redis://localhost:6379";
+  if (!/^rediss?:\/\//.test(redisUrl)) {
+    throw new ConfigError("REDIS_URL must start with redis:// or rediss://");
+  }
+
+  let bbox: Bbox;
+  try {
+    bbox = parseBbox(read(env, "OPENSKY_BBOX") ?? DEFAULT_OPENSKY_BBOX);
+  } catch (error) {
+    throw new ConfigError(`OPENSKY_BBOX: ${(error as Error).message}`);
+  }
+
+  const creds = credentials(env);
+  return {
+    logLevel,
+    databaseUrl,
+    databasePoolMax: integer(env, "DATABASE_POOL_MAX", 5, 1, 100),
+    redisUrl,
+    h3Resolution: integer(env, "H3_RESOLUTION", DEFAULT_RESOLUTION, 0, MAX_RESOLUTION),
+    opensky: {
+      enabled: boolean(env, "OPENSKY_ENABLED", true),
+      bbox,
+      intervalMs: integer(
+        env,
+        "OPENSKY_INTERVAL_MS",
+        DEFAULT_OPENSKY_INTERVAL_MS,
+        MIN_OPENSKY_INTERVAL_MS,
+        24 * 60 * 60 * 1000,
+      ),
+      ...(creds ? { credentials: creds } : {}),
+      apiUrl: httpUrl(env, "OPENSKY_API_URL", DEFAULT_OPENSKY_API_URL),
+      tokenUrl: httpUrl(env, "OPENSKY_TOKEN_URL", DEFAULT_OPENSKY_TOKEN_URL),
+      timeoutMs: integer(env, "OPENSKY_TIMEOUT_MS", 15_000, 1_000, 120_000),
+    },
+  };
+}

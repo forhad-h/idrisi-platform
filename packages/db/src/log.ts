@@ -1,9 +1,10 @@
 /**
- * Structured logging for the migrator: one JSON object per line, so a
- * migration run reads the same in a terminal, in CI and in a log pipeline.
- * Plan 06 swaps this for `@idrisi/telemetry`; the call sites stay the same.
+ * Structured logging: one JSON object per line, so a run reads the same in a
+ * terminal, in CI and in a log pipeline. The migrator and the worker share
+ * it; Plan 06 swaps it for `@idrisi/telemetry` and the call sites stay the
+ * same.
  */
-export type LogLevel = "info" | "warn" | "error";
+export type LogLevel = "debug" | "info" | "warn" | "error";
 
 export interface LogRecord {
   readonly level: LogLevel;
@@ -13,12 +14,43 @@ export interface LogRecord {
 
 export type Logger = (record: LogRecord) => void;
 
-/** Writes each record as one JSON line (with a timestamp) to stdout, errors to stderr. */
-export const jsonLogger: Logger = (record) => {
-  const line = JSON.stringify({ time: new Date().toISOString(), service: "idrisi-db", ...record });
-  if (record.level === "error") process.stderr.write(`${line}\n`);
+const SEVERITY: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40 };
+
+/** True for the four level names, case-sensitive (`LOG_LEVEL` values). */
+export function isLogLevel(value: unknown): value is LogLevel {
+  return typeof value === "string" && Object.hasOwn(SEVERITY, value);
+}
+
+export interface JsonLoggerOptions {
+  /** Records below this level are dropped. @default "info" */
+  readonly minLevel?: LogLevel;
+  /** Where a line goes; defaults to stdout, and stderr for errors. */
+  readonly write?: (line: string, level: LogLevel) => void;
+}
+
+const writeToStdio = (line: string, level: LogLevel): void => {
+  if (level === "error") process.stderr.write(`${line}\n`);
   else process.stdout.write(`${line}\n`);
 };
+
+/**
+ * A logger that writes each record as one JSON line with `time` and
+ * `service` first. `bigint` fields (H3 cells) are written as strings.
+ */
+export function createJsonLogger(service: string, options: JsonLoggerOptions = {}): Logger {
+  const min = SEVERITY[options.minLevel ?? "info"];
+  const write = options.write ?? writeToStdio;
+  return (record) => {
+    if (SEVERITY[record.level] < min) return;
+    const line = JSON.stringify({ time: new Date().toISOString(), service, ...record }, (_k, v) =>
+      typeof v === "bigint" ? v.toString() : (v as unknown),
+    );
+    write(line, record.level);
+  };
+}
+
+/** The migrator's logger (`service: "idrisi-db"`). */
+export const jsonLogger: Logger = createJsonLogger("idrisi-db");
 
 /** Discards every record (the default when a caller passes no logger). */
 export const silentLogger: Logger = () => {};

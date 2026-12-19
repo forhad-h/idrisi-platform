@@ -5,6 +5,9 @@
   "description": "Fastify + tRPC API: ingestion, queries and the realtime gateway",
   "type": "module",
   "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "node ../../scripts/bundle.mjs src/main.ts dist/api.js",
+    "start": "node --enable-source-maps dist/api.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests"
   },
@@ -12,12 +15,17 @@
     "@idrisi/db": "workspace:*",
     "@types/node": "catalog:",
     "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@fastify/cors": "^11.4.3",
     "@idrisi/h3": "workspace:*",
     "@idrisi/shared": "workspace:*",
-    "pg": "^8.23.1"
+    "@trpc/server": "^11.37.1",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
   }
 }

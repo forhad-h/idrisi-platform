@@ -1,8 +1,10 @@
 /**
  * Row types for the core tables (README §8, `packages/db/migrations`).
- * Pure types plus frozen column lists; no runtime dependencies.
+ * Pure types plus frozen column lists; no runtime dependencies. `api.ts`
+ * holds the API's wire types (Plan 04).
  */
 export * from "./alert.js";
+export * from "./api.js";
 export * from "./audit-log.js";
 export * from "./entity.js";
 export * from "./geo.js";

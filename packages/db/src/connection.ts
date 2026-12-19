@@ -12,10 +12,12 @@ export interface ConnectOptions {
   readonly log?: Logger;
   /** Optional `search_path` for every connection, e.g. a test schema then `public`. */
   readonly searchPath?: readonly string[];
+  /** `application_name` the server shows in `pg_stat_activity`. @default "idrisi-db" */
+  readonly applicationName?: string;
 }
 
 /**
- * A `postgres` (npm) connection for the migrator and the tests.
+ * A `postgres` (npm) connection for the migrator, the worker and the tests.
  * `int8` columns such as `tracks.h3_cell` come back as `bigint`, the same as
  * the API's `pg` pool, so H3 cells round-trip without precision loss.
  */
@@ -25,7 +27,7 @@ export function connect(url: string, options: ConnectOptions = {}) {
     max: options.max ?? 1,
     types: { bigint: postgres.BigInt },
     connection: {
-      application_name: "idrisi-db",
+      application_name: options.applicationName ?? "idrisi-db",
       ...(options.searchPath
         ? { search_path: options.searchPath.map((s) => `"${s}"`).join(", ") }
         : {}),
