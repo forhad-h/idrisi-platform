@@ -42,10 +42,11 @@ describe.skipIf(!url)("migrate (throwaway schema)", { timeout: 60_000 }, () => {
     const logs: LogRecord[] = [];
     const result = await migrate(sql, { schema, log: (r) => logs.push(r) });
 
-    expect(result.applied.map((m) => `${m.version}-${m.name}`)).toEqual([
-      "0001-init",
-      "0002-audit-log-hash-chain",
-    ]);
+    const files = await readMigrations();
+    expect(result.applied.map((m) => `${m.version}-${m.name}`)).toEqual(
+      files.map((f) => `${f.version}-${f.name}`),
+    );
+    expect(files.slice(0, 2).map((f) => f.name)).toEqual(["init", "audit-log-hash-chain"]);
     expect(result.alreadyApplied).toBe(0);
 
     const tables = await sql<{ table_name: string }[]>`
@@ -69,14 +70,13 @@ describe.skipIf(!url)("migrate (throwaway schema)", { timeout: 60_000 }, () => {
       WHERE h.hypertable_schema = ${schema} AND h.hypertable_name = 'tracks'`;
     expect(hypertable?.column_name).toBe("ts");
 
-    const files = await readMigrations();
     expect(await recorded(schema)).toEqual(
       files.map((f) => ({ version: f.version, name: f.name, checksum: f.checksum })),
     );
 
     // One structured line per applied migration.
     const applied = logs.filter((l) => l.msg === "migration applied");
-    expect(applied).toHaveLength(2);
+    expect(applied).toHaveLength(files.length);
     for (const line of applied) {
       expect(line).toMatchObject({ level: "info", schema });
       expect(typeof line["duration_ms"]).toBe("number");
@@ -111,6 +111,30 @@ describe.skipIf(!url)("migrate (throwaway schema)", { timeout: 60_000 }, () => {
     ]);
   });
 
+  it("rewrites old classification spellings to the shared codes (0003)", async () => {
+    const schema = newSchema("test_classif");
+    const files = await readMigrations();
+    const upTo = (v: string) => files.filter((f) => f.version <= v);
+    await migrate(sql, { schema, migrations: upTo("0002") });
+    await sql`
+      INSERT INTO ${sql(schema)}.entities (external_id, source, entity_type, classification)
+      VALUES ('a', 'opensky', 'aircraft', 'FOUO'), ('b', 'opensky', 'aircraft', 'UNCLASS'),
+             ('c', 'opensky', 'aircraft', 'SECRET'), ('d', 'opensky', 'aircraft', 'NOFORN-X')`;
+    await migrate(sql, { schema, migrations: upTo("0003") });
+    const rows = await sql<{ external_id: string; classification: string }[]>`
+      SELECT external_id, classification FROM ${sql(schema)}.entities ORDER BY external_id`;
+    expect(rows.map((r) => r.classification)).toEqual([
+      "CUI",
+      "UNCLASSIFIED",
+      "SECRET",
+      "NOFORN-X",
+    ]);
+    const [fresh] = await sql<{ classification: string }[]>`
+      INSERT INTO ${sql(schema)}.entities (external_id, source, entity_type)
+      VALUES ('e', 'opensky', 'aircraft') RETURNING classification`;
+    expect(fresh?.classification).toBe("UNCLASSIFIED");
+  });
+
   it("is idempotent: a second run applies nothing and adds no rows", async () => {
     const schema = newSchema("test_idem");
     await migrate(sql, { schema });
@@ -119,7 +143,7 @@ describe.skipIf(!url)("migrate (throwaway schema)", { timeout: 60_000 }, () => {
     const logs: LogRecord[] = [];
     const again = await migrate(sql, { schema, log: (r) => logs.push(r) });
     expect(again.applied).toEqual([]);
-    expect(again.alreadyApplied).toBe(2);
+    expect(again.alreadyApplied).toBe((await readMigrations()).length);
     expect(await recorded(schema)).toEqual(before);
     expect(logs.filter((l) => l.msg === "migration applied")).toEqual([]);
   });
@@ -129,8 +153,9 @@ describe.skipIf(!url)("migrate (throwaway schema)", { timeout: 60_000 }, () => {
     const other = connect(url ?? "", { max: 1 });
     try {
       const [a, b] = await Promise.all([migrate(sql, { schema }), migrate(other, { schema })]);
-      expect([...a.applied, ...b.applied].map((m) => m.version).sort()).toEqual(["0001", "0002"]);
-      expect(await recorded(schema)).toHaveLength(2);
+      const versions = (await readMigrations()).map((f) => f.version);
+      expect([...a.applied, ...b.applied].map((m) => m.version).sort()).toEqual(versions);
+      expect(await recorded(schema)).toHaveLength(versions.length);
     } finally {
       await other.end();
     }

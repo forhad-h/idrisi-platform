@@ -215,6 +215,10 @@ importers:
         version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16))
 
   packages/shared:
+    dependencies:
+      bayt-al-hikma:
+        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz
+        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz
     devDependencies:
       '@types/node':
         specifier: 'catalog:'

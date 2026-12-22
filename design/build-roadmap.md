@@ -643,7 +643,7 @@ entities are inside.
 
 - `apps/api/src/routers/geofences.ts` — CRUD via tRPC.
 - `apps/web/` polygon-drawing UI (Terra Draw or `@mapbox/mapbox-gl-draw`).
-- `packages/db/migrations/0003-geofences.sql` — add the `h3_covering`
+- `packages/db/migrations/0004-geofences.sql` — add the `h3_covering`
   materialized column for fast containment (table + GIST index are
   already in `0001`).
 - `apps/api/src/geo/contains.ts` — H3-based prefilter + PostGIS
@@ -679,7 +679,7 @@ notification fires.
 
 - `apps/worker/src/jobs/alert-evaluator.ts` — runs every 5s, evaluates
   `entities` × active `geofences` × `rules`.
-- `packages/db/migrations/0004-rules.sql` — `rules` table (geofence_id,
+- `packages/db/migrations/0005-rules.sql` — `rules` table (geofence_id,
   entity_type filter, severity, channel).
 - `apps/api/src/notifications/` — dispatcher with adapters: `log`
   (default), `webhook` (POST to URL), `email` (later).
@@ -805,7 +805,8 @@ shapes, which is the production-safe pattern.
 - `audit_log` writer middleware on every tRPC procedure:
   - `prev_hash = sha256(prev_row.hash || row_json)` for tamper evidence.
   - Append-only DB role with no UPDATE/DELETE permission.
-- Classification field on entities (`UNCLASS` / `FOUO` / `SECRET`):
+- Classification field on entities (shared codes from `bayt-al-hikma/classification`:
+  `UNCLASSIFIED` / `CUI` / `CONFIDENTIAL` / `SECRET` / `TOP_SECRET`; migration 0003):
   redaction middleware strips higher classifications per active role.
 - "View as" role switcher in dev only.
 

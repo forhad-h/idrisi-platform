@@ -14,6 +14,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   },
+  "dependencies": {
+    "bayt-al-hikma": "https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz"
+  },
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",

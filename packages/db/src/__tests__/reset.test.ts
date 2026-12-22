@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 
 import { connect } from "../connection.js";
+import { readMigrations } from "../files.js";
 import { ResetRefusedError, resetDatabase } from "../reset.js";
 import { testDatabaseUrl, uniqueSchemaName } from "../testing.js";
 
@@ -37,7 +38,8 @@ describe.skipIf(!url)("resetDatabase on a throwaway database", { timeout: 60_000
 
   it("creates the database, migrates it, and can do it again", async () => {
     const first = await resetDatabase(target.toString());
-    expect(first.applied.map((m) => m.version)).toEqual(["0001", "0002"]);
+    const versions = (await readMigrations()).map((f) => f.version);
+    expect(first.applied.map((m) => m.version)).toEqual(versions);
 
     const sql = connect(target.toString());
     try {
@@ -48,7 +50,7 @@ describe.skipIf(!url)("resetDatabase on a throwaway database", { timeout: 60_000
 
     // Reset again: the row is gone and the schema is back.
     const second = await resetDatabase(target.toString());
-    expect(second.applied).toHaveLength(2);
+    expect(second.applied).toHaveLength(versions.length);
     const check = connect(target.toString());
     try {
       const [row] = await check<{ n: bigint }[]>`SELECT count(*) AS n FROM entities`;

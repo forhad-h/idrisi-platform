@@ -398,7 +398,7 @@ CREATE INDEX audit_log_user_ts ON audit_log (user_id, ts DESC);
 - [ ] Auth.js with email + magic link
 - [ ] Cerbos RBAC policies (analyst / operator / admin / auditor roles)
 - [ ] Hash-chained immutable audit log (every view, search, click)
-- [ ] Classification field-level redaction (UNCLASS / FOUO / SECRET)
+- [ ] Classification field-level redaction (shared codes UNCLASSIFIED / CUI / CONFIDENTIAL / SECRET / TOP_SECRET)
 - [ ] OpenAI/Anthropic natural language query bar ("ships near a contested strait last 6h")
 - [ ] OpenTelemetry instrumentation
 - [ ] Grafana dashboard (ingestion rate, latency, error rates)
