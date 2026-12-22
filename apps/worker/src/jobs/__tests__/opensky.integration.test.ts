@@ -10,6 +10,7 @@ import { bigIntToCell, latLngToCell } from "bayt-al-hikma/h3";
 import type { FetchStatesResult, StatesResponse } from "bayt-al-hikma/opensky";
 
 import { STATES_EMPTY, STATES_T0, STATES_T1, T0 } from "../../opensky/__fixtures__/states-nyc.js";
+import type { PublishPoints } from "../../realtime/publish.js";
 import { runOpenSkyTick } from "../opensky.js";
 
 const url = testDatabaseUrl();
@@ -31,7 +32,7 @@ describe.skipIf(!url)(
       await db.sql`TRUNCATE entities CASCADE`;
     });
 
-    function tick(response: StatesResponse) {
+    function tick(response: StatesResponse, publish?: PublishPoints) {
       const result: FetchStatesResult = {
         kind: "ok",
         status: 200,
@@ -45,6 +46,7 @@ describe.skipIf(!url)(
         resolution: 7,
         log: () => {},
         backoff: { get: async () => null, set: async () => {} },
+        ...(publish ? { publish } : {}),
       });
     }
 
@@ -140,6 +142,50 @@ describe.skipIf(!url)(
       });
       const [kept] = await db.sql`SELECT callsign FROM entities WHERE external_id = 'a00001'`;
       expect(kept?.["callsign"]).toBe("N123AB");
+    });
+
+    it("publishes exactly the points it stored, and none again for a repeat", async () => {
+      const sent: string[] = [];
+      const publish: PublishPoints = async (target, points) => {
+        expect(target).toEqual({ source: "opensky", entityType: "aircraft" });
+        for (const p of points) sent.push(p.observation.externalId);
+        return points.length;
+      };
+      const first = await tick(STATES_T0, publish);
+      expect(first).toMatchObject({ tracksInserted: 4, published: 4 });
+      expect(sent).toHaveLength(4);
+      const [row] = await db.sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM entities WHERE external_id IN ${db.sql(sent)}`;
+      expect(row?.n).toBe(4);
+      const again = await tick(STATES_T0, publish);
+      expect(again).toMatchObject({ tracksInserted: 0, published: 0 });
+      expect(sent).toHaveLength(4);
+    });
+
+    it("still stores the points when publishing fails", async () => {
+      const logs: Record<string, unknown>[] = [];
+      const summary = await runOpenSkyTick({
+        client: {
+          auth: "anonymous",
+          fetchStates: async () => ({
+            kind: "ok",
+            status: 200,
+            response: STATES_T0,
+            rateLimitRemaining: null,
+          }),
+        },
+        sql: db.sql,
+        bbox: NYC,
+        resolution: 7,
+        log: (r) => logs.push(r),
+        backoff: { get: async () => null, set: async () => {} },
+        publish: async () => {
+          throw new Error("redis down");
+        },
+      });
+      expect(summary).toMatchObject({ outcome: "stored", tracksInserted: 4, published: 0 });
+      expect(logs.at(-1)).toMatchObject({ level: "warn", publish_error: "redis down" });
+      expect(await counts()).toEqual({ entities: 4, tracks: 4 });
     });
 
     it("uses the H3 and geometry indexes for the new rows", async () => {

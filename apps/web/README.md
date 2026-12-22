@@ -6,9 +6,12 @@ minutes, coloured by altitude, and moves each one along its heading between upda
 (dead reckoning). Click an aircraft for its callsign, ICAO24 address, country,
 altitude, speed, heading and the age of its last report.
 
-Data comes from the API over tRPC: `entities.list` for the aircraft and their
-details, then `tracks.recent` once a second for new positions (Plan 08 replaces the
-polling with push). Formatting, the altitude colours and dead reckoning come from
+Data comes from the API: `entities.list` over tRPC for the aircraft and their
+details (every 30 s, and soon after an unknown aircraft appears), and new positions
+pushed over the API's live WebSocket feed `/ws/tracks` (Plan 08). On each connect the
+map reads `tracks.recent` once to fill the gap; while the feed is down it polls
+`tracks.recent` every `MAP_POLL_MS` and reconnects in the background (1 s, 2 s, 4 s …
+up to 15 s). The status line says which mode it is in. Formatting, the altitude colours and dead reckoning come from
 [`bayt-al-hikma`](https://github.com/forhad-h/bayt-al-hikma) (`/format`, `/geo`).
 
 ```bash
@@ -28,7 +31,8 @@ built app needs no rebuild to point elsewhere:
 | `NEXT_PUBLIC_API_URL` | `http://localhost:4000` | The API as the browser reaches it. The API must allow this page's origin (`CORS_ORIGIN`; `make up` sets `http://localhost:3000`). |
 | `NEXT_PUBLIC_MAP_STYLE_URL` | OpenFreeMap Liberty | Any MapLibre style. If it can't load, the map shows a plain background and says so. |
 | `NEXT_PUBLIC_MAP_CENTER`, `NEXT_PUBLIC_MAP_ZOOM` | New York, 9 | Initial view, `lon,lat`. |
-| `MAP_POLL_MS` | `1000` | How often to ask for new positions. |
+| `NEXT_PUBLIC_WS_URL` | the API URL with `ws://` / `wss://` | The live feed's base URL; `off` to poll only. |
+| `MAP_POLL_MS` | `1000` | How often to ask for new positions while the live feed is down. |
 | `MAP_MAX_AGE_SECONDS` | `600` | Aircraft not heard from for this long leave the map. |
 
 ## Tests

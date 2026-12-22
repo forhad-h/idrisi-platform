@@ -528,8 +528,26 @@ Plan 17 a one-pipeline-edit, not a refactor.
 
 ## Plan 08 — WebSocket fanout via Redis Streams
 
-**Status:** Not started. Anchored to `README.md` §9 Phase 1
-("WebSocket gateway pushing new positions").
+**Status:** Complete. Anchored to `README.md` §9 Phase 1
+("WebSocket gateway pushing new positions"). Notes on what was built:
+
+- The stream carries **position event v1** (`bayt-al-hikma/contracts`), as the
+  reuse guide asks, so Nizam al-Mulk can read al-Idrisi's tracks without an
+  adapter. Our entity id rides in `asset_metadata.entity_id`; the API turns
+  each event into the usual `TrackPoint`.
+- A **plain WebSocket** (`@fastify/websocket`, `GET /ws/tracks`) instead of
+  Socket.IO: one message type, no rooms. Each API replica tails the stream
+  with `XREAD BLOCK` itself, so no Socket.IO Redis adapter is needed for
+  replicas to serve their own clients.
+- Publishing is best-effort: a Redis outage is logged (`publish_error`) and
+  the points are still stored. The browser falls back to polling while the
+  feed is down and catches up with `tracks.recent` on every reconnect.
+- Latency: the API's integration test connects 100 clients to a real Redis
+  and asserts p95 delivery under 500 ms (in place of k6/autocannon). The
+  Playwright test mocks the WebSocket and asserts a pushed aircraft appears
+  within 2 s with no polling while live.
+- WebSocket connection events are logged (`live tracks: client connected`);
+  they move into telemetry with Plan 06.
 
 **Goal:** Replace polling with push. The worker publishes new track rows
 to Redis Streams on insert; the API fans them out; web subscribes via

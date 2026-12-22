@@ -67,3 +67,6 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # The live feed (Plan 08) tails the worker's Redis Stream.
+      redis:
+        condition: service_healthy

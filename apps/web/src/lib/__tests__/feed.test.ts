@@ -117,3 +117,55 @@ describe("AircraftFeed", () => {
     expect(feed.getState().aircraft).toHaveLength(0);
   });
 });
+
+describe("AircraftFeed with a live source", () => {
+  function liveFeed(api: ReturnType<typeof fakeApi>, now: () => number) {
+    return new AircraftFeed({ api, pollMs: 1000, maxAgeMs: 600_000, now });
+  }
+
+  it("stops polling for points while live, catching up once per connect", async () => {
+    const now = T0 + 5_000;
+    const api = fakeApi([entity("a", point("a", iso(T0)))], []);
+    const feed = liveFeed(api, () => now);
+    await feed.tick();
+    expect(api.recentTracks).toHaveBeenCalledTimes(1);
+
+    // Connected: the next round catches up, later rounds read no points.
+    feed.liveOpened();
+    await feed.tick();
+    await feed.tick();
+    await feed.tick();
+    expect(api.recentTracks).toHaveBeenCalledTimes(2);
+    expect(feed.getState().mode).toBe("live");
+
+    feed.applyLive([point("a", iso(T0 + 4_000), -73.4)]);
+    expect(feed.getState()).toMatchObject({ status: "ok", mode: "live" });
+    expect(feed.getState().aircraft[0]).toMatchObject({ lon: -73.4 });
+  });
+
+  it("falls back to polling when the live source drops", async () => {
+    const api = fakeApi([], []);
+    const feed = liveFeed(api, () => T0);
+    feed.liveOpened();
+    await feed.tick(); // the catch-up read
+    await feed.tick();
+    expect(api.recentTracks).toHaveBeenCalledTimes(1);
+    feed.liveClosed();
+    expect(feed.getState().mode).toBe("polling");
+    await feed.tick();
+    expect(api.recentTracks).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks for entity details soon after an unknown aircraft is pushed", async () => {
+    let now = T0;
+    const api = fakeApi([], []);
+    const feed = liveFeed(api, () => now);
+    feed.liveOpened();
+    await feed.tick();
+    expect(api.listEntities).toHaveBeenCalledTimes(1);
+    feed.applyLive([point("new", iso(T0))]);
+    now += 5_000;
+    await feed.tick();
+    expect(api.listEntities).toHaveBeenCalledTimes(2);
+  });
+});

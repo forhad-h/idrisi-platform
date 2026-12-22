@@ -13,6 +13,7 @@ import type { OpenSkyBox } from "bayt-al-hikma/geo";
 import type { FetchStatesResult, SkipReason } from "bayt-al-hikma/opensky";
 
 import { parseObservations } from "../opensky/observation.js";
+import type { PublishPoints } from "../realtime/publish.js";
 import { writeObservations } from "../store/observations.js";
 
 /** Remembers until when OpenSky asked us to stop calling. */
@@ -32,6 +33,8 @@ export interface OpenSkyTickDeps {
   readonly resolution: number;
   readonly log: Logger;
   readonly backoff: BackoffStore;
+  /** Pushes new points to the realtime stream (Plan 08). Absent: nothing is published. */
+  readonly publish?: PublishPoints;
   readonly now?: () => number;
 }
 
@@ -48,6 +51,8 @@ export interface TickSummary {
   readonly entitiesInserted: number;
   readonly entitiesUpdated: number;
   readonly tracksInserted: number;
+  /** Stream entries published for the new points (Plan 08). */
+  readonly published: number;
   readonly skipped: Record<SkipReason, number>;
 }
 
@@ -65,6 +70,7 @@ export async function runOpenSkyTick(deps: OpenSkyTickDeps): Promise<TickSummary
     entitiesInserted: 0,
     entitiesUpdated: 0,
     tracksInserted: 0,
+    published: 0,
     skipped: { malformed: 0, no_position: 0 },
   };
   const finish = (
@@ -82,6 +88,7 @@ export async function runOpenSkyTick(deps: OpenSkyTickDeps): Promise<TickSummary
       entities_inserted: result.entitiesInserted,
       entities_updated: result.entitiesUpdated,
       tracks_inserted: result.tracksInserted,
+      published: result.published,
       skipped_malformed: result.skipped.malformed,
       skipped_no_position: result.skipped.no_position,
       duration_ms: result.durationMs,
@@ -132,21 +139,31 @@ export async function runOpenSkyTick(deps: OpenSkyTickDeps): Promise<TickSummary
     }
 
     const parsed = parseObservations(fetched.response, deps.resolution);
-    const written = await writeObservations(
-      deps.sql,
-      { source: "opensky", entityType: "aircraft" },
-      parsed.observations,
-    );
+    const target = { source: "opensky", entityType: "aircraft" } as const;
+    const { inserted, ...written } = await writeObservations(deps.sql, target, parsed.observations);
+    // The points are stored whatever happens here: a Redis outage stops the
+    // live map, not ingestion.
+    let published = 0;
+    let publishError: string | undefined;
+    if (deps.publish && inserted.length > 0) {
+      try {
+        published = await deps.publish(target, inserted);
+      } catch (error) {
+        publishError = (error as Error).message;
+      }
+    }
     return finish(
-      "info",
+      publishError === undefined ? "info" : "warn",
       {
         outcome: "stored",
         status: fetched.status,
         records: fetched.response.states?.length ?? 0,
         ...written,
+        published,
         skipped: parsed.skipped,
       },
       {
+        ...(publishError === undefined ? {} : { publish_error: publishError }),
         duplicates: parsed.duplicates,
         rate_limit_remaining: fetched.rateLimitRemaining,
         opensky_time: fetched.response.time,

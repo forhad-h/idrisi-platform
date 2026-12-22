@@ -45,6 +45,14 @@ export interface WriteResult {
   readonly entitiesUpdated: number;
   /** Track points added (points already stored are skipped). */
   readonly tracksInserted: number;
+  /** The points this write added, with their entity ids (Plan 08 publishes them). */
+  readonly inserted: readonly InsertedPoint[];
+}
+
+/** One track point a write added. */
+export interface InsertedPoint {
+  readonly entityId: string;
+  readonly observation: Observation;
 }
 
 /** Rows per statement, well under Postgres's 65,535 bind parameters. */
@@ -66,7 +74,7 @@ export async function writeObservations(
   observations: readonly Observation[],
 ): Promise<WriteResult> {
   if (observations.length === 0) {
-    return { entitiesInserted: 0, entitiesUpdated: 0, tracksInserted: 0 };
+    return { entitiesInserted: 0, entitiesUpdated: 0, tracksInserted: 0, inserted: [] };
   }
   const seen = new Set<string>();
   for (const o of observations) {
@@ -80,6 +88,7 @@ export async function writeObservations(
     let entitiesInserted = 0;
     let entitiesUpdated = 0;
     let tracksInserted = 0;
+    const insertedPoints: InsertedPoint[] = [];
     for (const batch of chunks(observations, CHUNK)) {
       // Arrays go over as text and are cast in SQL, so NULLs, bigints and
       // JSON keep their exact values whatever the driver's array handling.
@@ -109,7 +118,7 @@ export async function writeObservations(
         return id;
       });
       const num = (v: number | null): string | null => (v === null ? null : String(v));
-      const inserted = await tx`
+      const inserted = await tx<{ entity_id: string; ts: Date }[]>`
         INSERT INTO tracks (entity_id, ts, geom, altitude_m, velocity_mps, heading_deg,
                             accuracy_m, h3_cell, source, raw_payload)
         SELECT v.entity_id::uuid, v.ts::timestamptz,
@@ -132,9 +141,16 @@ export async function writeObservations(
         WHERE NOT EXISTS (
           SELECT 1 FROM tracks t
           WHERE t.entity_id = v.entity_id::uuid AND t.ts = v.ts::timestamptz
-        )`;
+        )
+        RETURNING entity_id, ts`;
       tracksInserted += inserted.count;
+      // Each entity appears once per batch, so its id finds its observation.
+      const byEntity = new Map(batch.map((o, i) => [ids[i], o]));
+      for (const row of inserted) {
+        const observation = byEntity.get(row.entity_id);
+        if (observation) insertedPoints.push({ entityId: row.entity_id, observation });
+      }
     }
-    return { entitiesInserted, entitiesUpdated, tracksInserted };
+    return { entitiesInserted, entitiesUpdated, tracksInserted, inserted: insertedPoints };
   });
 }

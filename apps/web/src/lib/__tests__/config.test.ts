@@ -19,12 +19,20 @@ describe("mapConfigFromEnv", () => {
       }),
     ).toEqual({
       apiUrl: "https://api.example.test",
+      wsUrl: "wss://api.example.test",
       styleUrl: "https://tiles.example.test/style.json",
       center: [8.2, 46.8],
       zoom: 6.5,
       pollMs: 2000,
       maxAgeMs: 300_000,
     });
+  });
+
+  it("takes an explicit live feed URL, or off", () => {
+    expect(mapConfigFromEnv({ NEXT_PUBLIC_WS_URL: "wss://live.example.test/" }).wsUrl).toBe(
+      "wss://live.example.test",
+    );
+    expect(mapConfigFromEnv({ NEXT_PUBLIC_WS_URL: "off" }).wsUrl).toBeNull();
   });
 
   it("ignores values it can't use", () => {

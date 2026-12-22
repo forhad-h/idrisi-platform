@@ -9,6 +9,8 @@ import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from "@trpc/server/a
 import Fastify, { LogController, type FastifyInstance } from "fastify";
 
 import type { Queryable } from "./db/client.js";
+import { registerGateway } from "./realtime/gateway.js";
+import type { TrackHub } from "./realtime/hub.js";
 import { appRouter, type AppRouter } from "./routers/index.js";
 
 export interface ServerOptions {
@@ -18,6 +20,8 @@ export interface ServerOptions {
   readonly corsOrigins?: readonly string[];
   /** `/healthz` reports the database down after this long. @default 2000 */
   readonly healthTimeoutMs?: number;
+  /** Plan 08: serve `GET /ws/tracks` from this hub. Absent: no live feed. */
+  readonly realtime?: { readonly hub: TrackHub; readonly heartbeatMs?: number };
 }
 
 export const SERVICE = "idrisi-api";
@@ -69,6 +73,14 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   if (options.corsOrigins && options.corsOrigins.length > 0) {
     await app.register(cors, { origin: [...options.corsOrigins] });
+  }
+
+  if (options.realtime) {
+    await registerGateway(app, {
+      hub: options.realtime.hub,
+      allowedOrigins: options.corsOrigins ?? [],
+      ...(options.realtime.heartbeatMs ? { heartbeatMs: options.realtime.heartbeatMs } : {}),
+    });
   }
 
   app.get("/healthz", async (request, reply) => {

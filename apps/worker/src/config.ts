@@ -38,11 +38,16 @@ export interface WorkerConfig {
   readonly redisUrl: string;
   readonly h3Resolution: number;
   readonly opensky: OpenSkyConfig;
+  /** Plan 08: the Redis Stream every new track point is published to. */
+  readonly tracksStream: { readonly name: string; readonly maxLen: number };
 }
 
 /** New York City, matching `.env.example` and README §9 Phase 1. */
 export const DEFAULT_OPENSKY_BBOX = "40.4,-74.3,41.0,-73.6";
 export const DEFAULT_OPENSKY_INTERVAL_MS = 30_000;
+/** Plan 08's stream, shared with the API (`REDIS_TRACKS_STREAM`). */
+export const DEFAULT_TRACKS_STREAM = "idrisi.tracks";
+export const DEFAULT_TRACKS_MAXLEN = 100_000;
 export const DEFAULT_OPENSKY_API_URL = OPENSKY_API_URL;
 export const DEFAULT_OPENSKY_TOKEN_URL = OPENSKY_TOKEN_URL;
 /** OpenSky's anonymous data refreshes every 10 s; polling faster only spends quota. */
@@ -138,6 +143,10 @@ export function configFromEnv(env: Env = process.env): WorkerConfig {
     databasePoolMax: integer(env, "DATABASE_POOL_MAX", 5, 1, 100),
     redisUrl,
     h3Resolution: integer(env, "H3_RESOLUTION", DEFAULT_RESOLUTION, 0, MAX_RESOLUTION),
+    tracksStream: {
+      name: read(env, "REDIS_TRACKS_STREAM") ?? DEFAULT_TRACKS_STREAM,
+      maxLen: integer(env, "REDIS_TRACKS_MAXLEN", DEFAULT_TRACKS_MAXLEN, 1000, 10_000_000),
+    },
     opensky: {
       enabled: boolean(env, "OPENSKY_ENABLED", true),
       bbox,

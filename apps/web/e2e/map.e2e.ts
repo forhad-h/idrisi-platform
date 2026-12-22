@@ -41,8 +41,50 @@ test.describe("with the basemap host blocked", () => {
     );
     await expect(page.getByTestId("status")).toHaveAttribute("data-status", "ok");
     await expect(page.getByText("Basemap unavailable")).toBeVisible();
-    // One poll a second.
+    // No live feed in this test (nothing answers the WebSocket): one poll a second.
     await expect.poll(() => count.tracks, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
+  });
+
+  test("a pushed position shows up within 2 s, with no polling while live", async ({ page }) => {
+    const count = { entities: 0, tracks: 0 };
+    const aircraft = await mockApi(page, count);
+    let send: ((message: string) => void) | null = null;
+    await page.routeWebSocket("ws://api.idrisi.test/ws/tracks", (ws) => {
+      send = (message) => ws.send(message);
+    });
+    await page.goto("/");
+    await expect(map(page)).toHaveAttribute("data-aircraft-count", String(aircraft.length));
+    await expect(page.getByTestId("status")).toHaveAttribute("data-mode", "live");
+
+    // Connected: one catch-up read, then no more polling for points.
+    const polls = count.tracks;
+    await page.waitForTimeout(3000);
+    expect(count.tracks).toBe(polls);
+
+    const id = "00000000-0000-4000-8000-999999999999";
+    const ts = new Date().toISOString();
+    if (!send) throw new Error("live feed not connected");
+    (send as (message: string) => void)(
+      JSON.stringify({
+        type: "tracks",
+        points: [
+          {
+            entity_id: id,
+            ts,
+            geom: { type: "Point", coordinates: [-73.9, 40.75] },
+            altitude_m: 3000,
+            velocity_mps: 120,
+            heading_deg: 90,
+            accuracy_m: null,
+            h3_cell: null,
+            source: "opensky",
+          },
+        ],
+      }),
+    );
+    await expect(map(page)).toHaveAttribute("data-aircraft-count", String(aircraft.length + 1), {
+      timeout: 2000,
+    });
   });
 
   test("clicking an aircraft opens its details", async ({ page }) => {

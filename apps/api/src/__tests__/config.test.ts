@@ -12,7 +12,15 @@ describe("apiConfigFromEnv", () => {
       logLevel: "info",
       corsOrigins: [],
       db: { connectionString: DATABASE_URL, max: 10 },
+      realtime: { redisUrl: null, stream: "idrisi.tracks" },
     });
+  });
+
+  it("reads the live feed's Redis and stream", () => {
+    expect(
+      apiConfigFromEnv({ DATABASE_URL, REDIS_URL: "redis://r:6379", REDIS_TRACKS_STREAM: "t" })
+        .realtime,
+    ).toEqual({ redisUrl: "redis://r:6379", stream: "t" });
   });
 
   it("reads host, port, log level and CORS origins", () => {
@@ -35,6 +43,7 @@ describe("apiConfigFromEnv", () => {
     [{ DATABASE_URL, API_PORT: "0" }, /API_PORT/],
     [{ DATABASE_URL, API_PORT: "http" }, /API_PORT/],
     [{ DATABASE_URL, LOG_LEVEL: "trace" }, /LOG_LEVEL/],
+    [{ DATABASE_URL, REDIS_URL: "localhost:6379" }, /REDIS_URL/],
   ])("rejects %j", (env, message) => {
     expect(() => apiConfigFromEnv(env)).toThrow(ApiConfigError);
     expect(() => apiConfigFromEnv(env)).toThrow(message);
