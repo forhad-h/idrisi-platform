@@ -361,9 +361,9 @@ CREATE INDEX audit_log_user_ts ON audit_log (user_id, ts DESC);
 - [ ] Database schema + migrations (Drizzle or raw SQL)
 - [x] OpenSky fetcher (BullMQ scheduled job, every 30s)
 - [ ] H3 indexing utility (`src/lib/h3/`)
-- [ ] MapLibre GL basemap with deck.gl IconLayer
+- [x] MapLibre GL basemap with deck.gl IconLayer
 - [ ] WebSocket gateway pushing new positions
-- [ ] Basic entity side panel (callsign, altitude, heading, country)
+- [x] Basic entity side panel (callsign, altitude, heading, country)
 
 **Deliverable**: Open `localhost:3000` → see 1,000+ live aircraft over NYC moving in real time.
 
@@ -464,7 +464,8 @@ Study these (respect licenses):
 | `apps/`, `packages/`, root tooling | Plan 00 complete — pnpm monorepo with placeholder packages, shared strict TypeScript config, Vitest, ESLint, Prettier and a `Makefile`. Plan 01 complete — H3 helpers, now `bayt-al-hikma/h3`. |
 | [`packages/db`](./packages/db/README.md) | Plan 03 complete — §8 schema as SQL migrations with a checksummed, idempotent runner (`pnpm db:migrate`, `pnpm db:reset`); shared row types in `packages/shared`; the API's typed `pg` pool. |
 | [`apps/worker`](./apps/worker/README.md), [`apps/api`](./apps/api/README.md) | Plan 04 complete — OpenSky fetcher every 30s (BullMQ) writing `entities` and `tracks`; Fastify + tRPC API with `/healthz`, `entities.list`, `entities.byId`, `tracks.recent`; both run by `make up`. |
-| [CI](./.github/workflows/ci.yml) | Since Plan 03 — every PR and push to `main`: typecheck, lint, unit tests, the infra check, migrations, database and Redis tests; since Plan 04 also `make up` against live OpenSky. |
+| [`apps/web`](./apps/web/README.md) | Plan 05 complete — live aircraft map: Next.js + MapLibre + deck.gl, coloured by altitude, dead reckoning between 1s polls, click for details; Playwright tests in CI. |
+| [CI](./.github/workflows/ci.yml) | Since Plan 03 — every PR and push to `main`: typecheck, lint, unit tests, the infra check, migrations, database and Redis tests; since Plan 04 also `make up` against live OpenSky; since Plan 05 the map's Playwright tests. |
 | [`infra/`](./infra/README.md) | Plan 02 complete — Docker Compose data plane: Postgres 16 with PostGIS and TimescaleDB, plus Redis; `make up`, `make db/psql`, `make infra/check`. |
 
 `docs/` and `specs/` are intentionally empty placeholders — operational docs and concrete contracts will be added as components ship. See each folder's `README.md` for the conventions.

@@ -1,0 +1,120 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  color: #e8edf4;
+  background: #0e1726;
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  height: 100vh;
+}
+
+.app,
+.map {
+  position: absolute;
+  inset: 0;
+}
+
+.panel {
+  position: absolute;
+  z-index: 1;
+  background: rgb(14 23 38 / 88%);
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.panel p {
+  margin: 4px 0;
+}
+
+.hud {
+  top: 12px;
+  left: 12px;
+  max-width: 280px;
+}
+
+.hud h1 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.status.error {
+  color: #ff8a8a;
+}
+
+.muted {
+  color: #9aa7b8;
+}
+
+.legend {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+}
+
+.details {
+  top: 12px;
+  right: 12px;
+  width: 250px;
+}
+
+.details header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.details h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.details button {
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.details dl {
+  margin: 8px 0;
+  display: grid;
+  gap: 4px;
+}
+
+.details dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.details dt {
+  color: #9aa7b8;
+}
+
+.details dd {
+  margin: 0;
+  text-align: right;
+}

@@ -1,0 +1,238 @@
+"use client";
+
+import type { PickingInfo } from "@deck.gl/core";
+import { IconLayer } from "@deck.gl/layers";
+import { MapboxOverlay } from "@deck.gl/mapbox";
+import {
+  ALTITUDE_COLOR_STOPS,
+  GROUND_COLOR,
+  altitudeRgba,
+  formatAge,
+  formatAltitude,
+  formatCoord,
+  formatHeading,
+  formatSpeed,
+  trackLabel,
+} from "bayt-al-hikma/format";
+import {
+  Map as MapLibreMap,
+  NavigationControl,
+  setWorkerUrl,
+  type StyleSpecification,
+} from "maplibre-gl";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+
+import { drawPosition, type Aircraft } from "../lib/aircraft";
+import type { MapConfig } from "../lib/config";
+import { AircraftFeed } from "../lib/feed";
+import { feedApi } from "../lib/trpc";
+import { AIRCRAFT_ICON } from "./icon";
+
+/** Copied into public/ by scripts/copy-maplibre-worker.mjs. */
+const WORKER_URL = "/vendor/maplibre-gl-worker.mjs";
+/** Positions are re-projected this often between polls. */
+const FRAME_MS = 250;
+/** Aircraft fade once their newest point is this old. */
+const FADE_AFTER_MS = 120_000;
+const SELECTED_COLOR: [number, number, number, number] = [230, 57, 70, 255];
+
+/** Used when the configured basemap can't load, so the aircraft still draw. */
+const FALLBACK_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {},
+  layers: [{ id: "background", type: "background", paint: { "background-color": "#0e1726" } }],
+};
+
+const label = (a: Aircraft) => trackLabel({ callsign: a.callsign, id: a.icao24 ?? a.id });
+
+function useNow(ms: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(timer);
+  }, [ms]);
+  return now;
+}
+
+export default function LiveMap({ config }: { config: MapConfig }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<MapboxOverlay | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const now = useNow(FRAME_MS);
+
+  const [feed] = useState(
+    () =>
+      new AircraftFeed({
+        api: feedApi(config.apiUrl),
+        pollMs: config.pollMs,
+        maxAgeMs: config.maxAgeMs,
+      }),
+  );
+  useEffect(() => {
+    feed.start();
+    return () => feed.stop();
+  }, [feed]);
+  const state = useSyncExternalStore(feed.subscribe, feed.getState, feed.getState);
+
+  // Create the map and the deck.gl overlay once.
+  useEffect(() => {
+    if (!containerRef.current) return;
+    setWorkerUrl(WORKER_URL);
+    const map = new MapLibreMap({
+      container: containerRef.current,
+      style: config.styleUrl,
+      center: [config.center[0], config.center[1]],
+      zoom: config.zoom,
+      attributionControl: { compact: true },
+    });
+    let styleLoaded = false;
+    map.on("style.load", () => {
+      styleLoaded = true;
+    });
+    map.on("error", (e) => {
+      if (styleLoaded) return;
+      console.warn("Basemap style failed to load; showing a plain background", e.error);
+      styleLoaded = true;
+      setOffline(true);
+      map.setStyle(FALLBACK_STYLE);
+    });
+    map.addControl(new NavigationControl({ visualizePitch: false }), "bottom-right");
+    const overlay = new MapboxOverlay({
+      interleaved: false,
+      layers: [],
+      onClick: (info: PickingInfo<Aircraft>) => setSelectedId(info.object ? info.object.id : null),
+      getTooltip: (info: PickingInfo<Aircraft>) =>
+        info.object ? { text: label(info.object) } : null,
+    });
+    map.addControl(overlay);
+    overlayRef.current = overlay;
+    return () => {
+      overlayRef.current = null;
+      map.remove();
+    };
+  }, [config.styleUrl, config.center, config.zoom]);
+
+  const layers = useMemo(
+    () => [
+      new IconLayer<Aircraft>({
+        id: "aircraft",
+        data: state.aircraft,
+        pickable: true,
+        // Flat on the map, so the heading stays true to north when the map rotates.
+        billboard: false,
+        sizeUnits: "pixels",
+        getIcon: () => AIRCRAFT_ICON,
+        getPosition: (a) => drawPosition(a, now),
+        getAngle: (a) => -(a.headingDeg ?? 0),
+        getSize: (a) => (a.id === selectedId ? 32 : 22),
+        getColor: (a) =>
+          a.id === selectedId
+            ? SELECTED_COLOR
+            : altitudeRgba(a.altitudeM, false, now - a.ts > FADE_AFTER_MS ? 110 : 255),
+        updateTriggers: { getPosition: [now], getColor: [now, selectedId], getSize: [selectedId] },
+      }),
+    ],
+    [state.aircraft, now, selectedId],
+  );
+  useEffect(() => {
+    overlayRef.current?.setProps({ layers });
+  }, [layers]);
+
+  const selected = selectedId ? (state.aircraft.find((a) => a.id === selectedId) ?? null) : null;
+  const count = state.aircraft.length;
+
+  return (
+    <div className="app">
+      <div ref={containerRef} className="map" data-testid="map" data-aircraft-count={count} />
+
+      <section className="panel hud" aria-label="Map status">
+        <h1>al-Idrisi · Live map</h1>
+        <p data-testid="aircraft-count">{count} aircraft on the map</p>
+        <p
+          className={state.status === "error" ? "status error" : "status"}
+          data-testid="status"
+          data-status={state.status}
+        >
+          {statusText(state.status, state.error, state.updatedAt, now)}
+        </p>
+        {offline && (
+          <p className="status muted">Basemap unavailable, showing a plain background.</p>
+        )}
+        <ul className="legend" aria-label="Altitude colours">
+          {ALTITUDE_COLOR_STOPS.map(([metres, color]) => (
+            <li key={metres}>
+              <span className="swatch" style={{ background: color }} />
+              {metres === 0 ? "Low" : `${formatAltitude(metres)}+`}
+            </li>
+          ))}
+          <li>
+            <span className="swatch" style={{ background: GROUND_COLOR }} />
+            Unknown altitude
+          </li>
+        </ul>
+      </section>
+
+      {selected && <Details aircraft={selected} nowMs={now} onClose={() => setSelectedId(null)} />}
+    </div>
+  );
+}
+
+function statusText(
+  status: string,
+  error: string | null,
+  updatedAt: number | null,
+  now: number,
+): string {
+  if (status === "loading") return "Connecting to the API…";
+  const updated =
+    updatedAt === null
+      ? ""
+      : ` · updated ${formatAge(Math.max(0, Math.round((now - updatedAt) / 1000)))}`;
+  if (status === "error") return `Can't reach the API: ${error ?? "unknown error"}${updated}`;
+  return `Live, refreshing every second${updated}`;
+}
+
+function Details({
+  aircraft: a,
+  nowMs,
+  onClose,
+}: {
+  aircraft: Aircraft;
+  nowMs: number;
+  onClose: () => void;
+}) {
+  const [lon, lat] = drawPosition(a, nowMs);
+  const rows: [string, string][] = [
+    ["ICAO24", a.icao24 ?? "–"],
+    ["Country", a.country ?? "–"],
+    ["Altitude", formatAltitude(a.altitudeM)],
+    ["Speed", formatSpeed(a.speedMps)],
+    ["Heading", formatHeading(a.headingDeg)],
+    ["Last report", formatAge(Math.max(0, Math.round((nowMs - a.ts) / 1000)))],
+    ["Position", formatCoord(lat, lon)],
+  ];
+  return (
+    <section
+      className="panel details"
+      aria-label="Selected aircraft"
+      data-testid="aircraft-details"
+    >
+      <header>
+        <h2>{label(a)}</h2>
+        <button type="button" onClick={onClose} aria-label="Close">
+          ×
+        </button>
+      </header>
+      <dl>
+        {rows.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="muted">The position moves along the heading between reports.</p>
+    </section>
+  );
+}

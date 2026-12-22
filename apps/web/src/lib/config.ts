@@ -1,0 +1,64 @@
+/**
+ * The map's settings. The server page reads them from the environment on each
+ * request and hands them to the browser as props, so one build serves any
+ * API address (NEXT_PUBLIC_* values would otherwise be fixed at build time).
+ * Every variable is listed in `apps/web/.env.example`.
+ */
+export interface MapConfig {
+  /** Base URL of the idrisi API, as the browser reaches it. */
+  readonly apiUrl: string;
+  /** A MapLibre style URL. If it can't load, the map falls back to a plain background. */
+  readonly styleUrl: string;
+  /** Initial view, `[longitude, latitude]`. */
+  readonly center: readonly [number, number];
+  readonly zoom: number;
+  /** How often to ask the API for new track points. */
+  readonly pollMs: number;
+  /** Aircraft whose newest point is older than this leave the map. */
+  readonly maxAgeMs: number;
+}
+
+export const DEFAULT_MAP_CONFIG: MapConfig = {
+  apiUrl: "http://localhost:4000",
+  // OpenFreeMap: free, no key. The MapLibre demo style shows only country
+  // outlines, which is close to blank over a city.
+  styleUrl: "https://tiles.openfreemap.org/styles/liberty",
+  center: [-73.95, 40.7],
+  zoom: 9,
+  pollMs: 1000,
+  maxAgeMs: 10 * 60_000,
+};
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+function positive(raw: string | undefined, fallback: number): number {
+  const n = Number(raw);
+  return raw !== undefined && raw.trim() !== "" && Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+function center(raw: string | undefined): readonly [number, number] {
+  const parts = (raw ?? "").split(",").map((p) => Number(p.trim()));
+  const [lon, lat] = parts;
+  if (
+    parts.length === 2 &&
+    lon !== undefined &&
+    lat !== undefined &&
+    Math.abs(lon) <= 180 &&
+    Math.abs(lat) <= 90
+  ) {
+    return [lon, lat];
+  }
+  return DEFAULT_MAP_CONFIG.center;
+}
+
+export function mapConfigFromEnv(env: Env): MapConfig {
+  const d = DEFAULT_MAP_CONFIG;
+  return {
+    apiUrl: (env["NEXT_PUBLIC_API_URL"]?.trim() || d.apiUrl).replace(/\/+$/, ""),
+    styleUrl: env["NEXT_PUBLIC_MAP_STYLE_URL"]?.trim() || d.styleUrl,
+    center: center(env["NEXT_PUBLIC_MAP_CENTER"]),
+    zoom: positive(env["NEXT_PUBLIC_MAP_ZOOM"], d.zoom),
+    pollMs: positive(env["MAP_POLL_MS"], d.pollMs),
+    maxAgeMs: positive(env["MAP_MAX_AGE_SECONDS"], d.maxAgeMs / 1000) * 1000,
+  };
+}

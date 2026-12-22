@@ -1,0 +1,165 @@
+/**
+ * Keeps the map's aircraft current by polling the API (Plan 05; Plan 08
+ * replaces this with push):
+ *
+ * - `entities.list` once at start, then every `refreshMs` and whenever new
+ *   aircraft show up, for callsigns and countries;
+ * - `tracks.recent` every `pollMs` for new points. A point's time is when
+ *   the aircraft reported it, not when it was stored, so a later fetch can
+ *   store a point older than the newest one already seen. Each poll therefore
+ *   looks back `overlapMs` before the newest point, and older points are
+ *   ignored by `applyPoints`.
+ *
+ * The state is a plain snapshot for React's `useSyncExternalStore`.
+ */
+import type { EntitySummary, TrackPoint } from "@idrisi/shared";
+
+import {
+  applyPoints,
+  fromEntity,
+  infoOf,
+  pruneStale,
+  type Aircraft,
+  type AircraftInfo,
+} from "./aircraft";
+
+export interface FeedApi {
+  listEntities(input: {
+    entityType: string;
+    seenWithinMs: number;
+    limit: number;
+  }): Promise<EntitySummary[]>;
+  recentTracks(input: { sinceMs: number; limit: number }): Promise<TrackPoint[]>;
+}
+
+export interface FeedOptions {
+  readonly api: FeedApi;
+  readonly pollMs: number;
+  readonly maxAgeMs: number;
+  /** @default 30_000 */
+  readonly refreshMs?: number;
+  /** @default 60_000 */
+  readonly overlapMs?: number;
+  readonly now?: () => number;
+}
+
+export interface FeedState {
+  readonly status: "loading" | "ok" | "error";
+  readonly aircraft: readonly Aircraft[];
+  /** Why the last request failed. */
+  readonly error: string | null;
+  /** When the API last answered (epoch ms, browser clock). */
+  readonly updatedAt: number | null;
+}
+
+export const ENTITY_LIMIT = 5000;
+export const TRACK_PAGE = 5000;
+/** Pages read in one poll before waiting for the next. */
+const MAX_PAGES = 5;
+/** New aircraft trigger an entities refresh at most this often. */
+const UNKNOWN_REFRESH_MS = 5000;
+
+export class AircraftFeed {
+  private readonly aircraft = new Map<string, Aircraft>();
+  private readonly info = new Map<string, AircraftInfo>();
+  private readonly listeners = new Set<() => void>();
+  private readonly now: () => number;
+  private state: FeedState = { status: "loading", aircraft: [], error: null, updatedAt: null };
+  /** Newest point time seen, epoch ms. */
+  private cursor = 0;
+  private lastRefresh = 0;
+  private refreshWanted = false;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private running = false;
+
+  constructor(private readonly opts: FeedOptions) {
+    this.now = opts.now ?? Date.now;
+  }
+
+  getState = (): FeedState => this.state;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  start(): void {
+    if (this.running) return;
+    this.running = true;
+    void this.loop();
+  }
+
+  stop(): void {
+    this.running = false;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  /** One round: refresh entities when due, then read new points. Exposed for tests. */
+  async tick(): Promise<void> {
+    const now = this.now();
+    try {
+      const refreshMs = this.opts.refreshMs ?? 30_000;
+      if (
+        this.lastRefresh === 0 ||
+        now - this.lastRefresh >= refreshMs ||
+        (this.refreshWanted && now - this.lastRefresh >= UNKNOWN_REFRESH_MS)
+      ) {
+        await this.refreshEntities(now);
+      }
+      await this.readPoints(now);
+      pruneStale(this.aircraft, now, this.opts.maxAgeMs);
+      this.publish({ status: "ok", error: null, updatedAt: now });
+    } catch (error) {
+      this.publish({
+        status: "error",
+        error: (error as Error).message,
+        updatedAt: this.state.updatedAt,
+      });
+    }
+  }
+
+  private async loop(): Promise<void> {
+    if (!this.running) return;
+    await this.tick();
+    if (this.running) this.timer = setTimeout(() => void this.loop(), this.opts.pollMs);
+  }
+
+  private async refreshEntities(now: number): Promise<void> {
+    const entities = await this.opts.api.listEntities({
+      entityType: "aircraft",
+      seenWithinMs: this.opts.maxAgeMs,
+      limit: ENTITY_LIMIT,
+    });
+    this.lastRefresh = now;
+    this.refreshWanted = false;
+    for (const entity of entities) {
+      const info = infoOf(entity);
+      this.info.set(entity.id, info);
+      const fresh = fromEntity(entity);
+      const current = this.aircraft.get(entity.id);
+      if (fresh && (!current || current.ts < fresh.ts)) this.aircraft.set(entity.id, fresh);
+      else if (current) this.aircraft.set(entity.id, { ...current, ...info });
+      if (fresh) this.cursor = Math.max(this.cursor, fresh.ts);
+    }
+  }
+
+  private async readPoints(now: number): Promise<void> {
+    const overlapMs = this.opts.overlapMs ?? 60_000;
+    let since = Math.max(0, (this.cursor || now) - overlapMs);
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const points = await this.opts.api.recentTracks({ sinceMs: since, limit: TRACK_PAGE });
+      const { unknown } = applyPoints(this.aircraft, this.info, points);
+      if (unknown > 0) this.refreshWanted = true;
+      const last = points.at(-1);
+      if (last) this.cursor = Math.max(this.cursor, Date.parse(last.ts));
+      if (points.length < TRACK_PAGE || !last) return;
+      since = Date.parse(last.ts);
+    }
+  }
+
+  private publish(patch: Omit<FeedState, "aircraft">): void {
+    this.state = { ...patch, aircraft: [...this.aircraft.values()] };
+    for (const listener of this.listeners) listener();
+  }
+}

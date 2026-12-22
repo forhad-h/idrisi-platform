@@ -4,6 +4,11 @@
   "private": true,
   "description": "Fastify + tRPC API: ingestion, queries and the realtime gateway",
   "type": "module",
+  "exports": {
+    "./router": {
+      "types": "./src/routers/index.ts"
+    }
+  },
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "build": "node ../../scripts/bundle.mjs src/main.ts dist/api.js",
@@ -22,7 +27,7 @@
   "dependencies": {
     "@fastify/cors": "^11.4.3",
     "@idrisi/shared": "workspace:*",
-    "@trpc/server": "^11.37.1",
+    "@trpc/server": "^11.37.2",
     "bayt-al-hikma": "https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz",
     "fastify": "^5.12.10",
     "pg": "^8.23.1",

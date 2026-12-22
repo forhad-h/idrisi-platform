@@ -5,6 +5,8 @@
 #             and Redis integration tests against the real data-plane images
 #   stack     builds the app images and runs `make up`: the worker fetches
 #             from the real OpenSky API and the API answers (Plan 04)
+#   e2e       builds the map (apps/web) and runs its Playwright tests in
+#             headless Chromium against a mocked API (Plan 05)
 #
 # Both jobs read the Node version from .nvmrc and pnpm from package.json's
 # packageManager field, so CI runs exactly what developers run.
@@ -99,6 +101,10 @@ jobs:
           done
           echo "no fetch logged within 60s" >&2
           exit 1
+      - name: The API lets the map's origin call it (CORS)
+        run: |
+          curl -fsS -o /dev/null -D - -H 'Origin: http://localhost:3000' http://localhost:4000/healthz \
+            | grep -i '^access-control-allow-origin: http://localhost:3000'
       - name: Entities and tracks endpoints answer
         run: |
           curl -fsS 'http://localhost:4000/trpc/entities.list?input=%7B%22limit%22%3A3%7D' | head -c 2000; echo
@@ -109,3 +115,31 @@ jobs:
       - name: Stop everything
         if: always()
         run: make reset
+
+  e2e:
+    name: Map end-to-end tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chromium for Playwright
+        run: pnpm -F @idrisi/web exec playwright install --with-deps chromium
+      - run: pnpm -F @idrisi/web build
+      - run: pnpm -F @idrisi/web e2e
+      - name: Screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: map-e2e
+          path: |
+            apps/web/test-results/
+            apps/web/playwright-report/
+          if-no-files-found: ignore
