@@ -1,6 +1,6 @@
 # Build Roadmap — Small, Shippable, Production-Graded
 
-**Status:** Accepted (Plans 00–04 complete; Phase 1 in progress)
+**Status:** Accepted (Plans 00–05 complete; Phase 1 in progress)
 **Owner:** al-Idrisi core
 **Last verified:** 2026-12-18
 **Revision:** 2026-12-18 — reordered from observability-first to
@@ -360,8 +360,33 @@ persistence, real query — not a mock.
 
 ## Plan 05 — MapLibre + deck.gl basemap + aircraft layer (first visible slice)
 
-**Status:** Not started. Anchored to `README.md` §9 Phase 1
-("MapLibre GL basemap with deck.gl IconLayer").
+**Status:** Complete. Built in [`apps/web`](../apps/web/README.md).
+Anchored to `README.md` §9 Phase 1 ("MapLibre GL basemap with deck.gl
+IconLayer"). Notes on what was built:
+
+- Next.js 16 (App Router, React 19) rather than 14, which is out of
+  support; the same version Nizam al-Mulk uses.
+- Basemap: OpenFreeMap Liberty (free, no key) rather than the MapLibre
+  demo style, which shows only country outlines and is near blank over a
+  city. Any style works via `NEXT_PUBLIC_MAP_STYLE_URL`; if it can't load
+  the map shows a plain background so the aircraft still draw.
+- Formatting, the altitude colour ramp and great-circle dead reckoning
+  come from `bayt-al-hikma` (`/format`, `/geo`); the app adds no helpers
+  of its own. Aircraft move along their heading between polls, capped at
+  60 s after their last report.
+- Polling: `entities.list` at start and every 30 s (and soon after an
+  unknown aircraft appears) for callsigns and countries; `tracks.recent`
+  every second, looking back 60 s before the newest point seen, because a
+  point's time is when the aircraft reported it, not when it was stored.
+- The settings are read by the server on each request and passed to the
+  browser, so a build needs no rebuild to point at another API. `make up`
+  now sets the API's `CORS_ORIGIN` to `http://localhost:3000`.
+- "1,000+ aircraft" depends on the bounding box: the default New York box
+  held about 73 aircraft in the Plan 04 live run. The Playwright tests
+  render about 1,200 fixture aircraft with the API mocked, in CI's `e2e`
+  job; the screenshot is kept as a CI artifact rather than committed.
+- No web container yet: the map runs with `pnpm -F @idrisi/web dev`
+  against `make up`.
 
 **Goal:** Make the data visible. A Next.js page renders live aircraft
 over NYC, sourced from `entities` + `tracks`. **This completes the first

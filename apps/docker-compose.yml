@@ -60,6 +60,8 @@ services:
       <<: *app-env
       API_HOST: 0.0.0.0
       API_PORT: "4000"
+      # The map (apps/web, `pnpm -F @idrisi/web dev`) calls the API from the browser.
+      CORS_ORIGIN: ${IDRISI_WEB_ORIGIN:-http://localhost:3000}
     ports:
       - "127.0.0.1:${IDRISI_API_PORT:-4000}:4000"
     depends_on:

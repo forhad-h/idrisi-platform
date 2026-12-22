@@ -1,0 +1,84 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { CENTER_CALLSIGN, fleet, trpcBody } from "./fixtures";
+
+/** Answers the map's two API queries with the fixture fleet. */
+async function mockApi(page: Page, count?: { entities: number; tracks: number }) {
+  const aircraft = fleet(Date.now());
+  await page.route("http://api.idrisi.test/trpc/entities.list**", async (route) => {
+    if (count) count.entities += 1;
+    await route.fulfill({ contentType: "application/json", body: trpcBody(aircraft) });
+  });
+  await page.route("http://api.idrisi.test/trpc/tracks.recent**", async (route) => {
+    if (count) count.tracks += 1;
+    await route.fulfill({ contentType: "application/json", body: trpcBody([]) });
+  });
+  return aircraft;
+}
+
+const map = (page: Page) => page.getByTestId("map");
+
+test("the web app's health check answers", async ({ request }) => {
+  const res = await request.get("/api/healthz");
+  expect(res.status()).toBe(200);
+  expect(await res.json()).toMatchObject({ status: "ok" });
+});
+
+test.describe("with the basemap host blocked", () => {
+  test.beforeEach(async ({ page }) => {
+    // Deterministic: no tile server. The map falls back to a plain background.
+    await page.route("https://tiles.openfreemap.org/**", (route) => route.abort());
+  });
+
+  test("renders more than 100 aircraft from the API and polls for updates", async ({ page }) => {
+    const count = { entities: 0, tracks: 0 };
+    const aircraft = await mockApi(page, count);
+    expect(aircraft.length).toBeGreaterThan(1000);
+    await page.goto("/");
+    await expect(map(page)).toHaveAttribute("data-aircraft-count", String(aircraft.length));
+    await expect(page.getByTestId("aircraft-count")).toHaveText(
+      `${aircraft.length} aircraft on the map`,
+    );
+    await expect(page.getByTestId("status")).toHaveAttribute("data-status", "ok");
+    await expect(page.getByText("Basemap unavailable")).toBeVisible();
+    // One poll a second.
+    await expect.poll(() => count.tracks, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
+  });
+
+  test("clicking an aircraft opens its details", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/");
+    await expect(page.getByTestId("status")).toHaveAttribute("data-status", "ok");
+    const box = await map(page).boundingBox();
+    if (!box) throw new Error("map not laid out");
+    // The fixture puts one aircraft at the map's centre. Retry until deck.gl has drawn it.
+    const details = page.getByTestId("aircraft-details");
+    await expect(async () => {
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(details).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(details.getByRole("heading")).toHaveText(CENTER_CALLSIGN);
+    await expect(details).toContainText("35,000 ft");
+    await expect(details).toContainText("United States");
+    await details.getByRole("button", { name: "Close" }).click();
+    await expect(details).toBeHidden();
+  });
+
+  test("says so when the API can't be reached", async ({ page }) => {
+    await page.route("http://api.idrisi.test/**", (route) => route.abort());
+    await page.goto("/");
+    await expect(page.getByTestId("status")).toHaveAttribute("data-status", "error");
+    await expect(page.getByTestId("status")).toContainText("Can't reach the API");
+  });
+});
+
+test("screenshot with the real basemap", async ({ page }, testInfo) => {
+  // A picture for people to look at, not an assertion on the tiles: the
+  // basemap host may be unreachable, and then the fallback shows.
+  const aircraft = await mockApi(page);
+  await page.goto("/");
+  await expect(map(page)).toHaveAttribute("data-aircraft-count", String(aircraft.length));
+  await page.waitForTimeout(4000);
+  await page.screenshot({ path: testInfo.outputPath("live-map.png") });
+  await page.screenshot({ path: "test-results/screenshots/live-map.png" });
+});
