@@ -38,3 +38,13 @@ export interface EntitySummary {
   /** The newest track point, or null when the entity has none. */
   readonly last_track: TrackPoint | null;
 }
+
+/**
+ * A message on the API's live track feed (Plan 08), the plain WebSocket at
+ * `/ws/tracks`. The API sends `tracks` with the points
+ * stored since the last message, newest last; clients send nothing.
+ */
+export interface LiveTracksMessage {
+  readonly type: "tracks";
+  readonly points: readonly TrackPoint[];
+}

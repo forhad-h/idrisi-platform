@@ -1,10 +1,10 @@
 # @idrisi/api
 
-Node.js + Fastify + tRPC API: ingestion endpoints, entity and track queries, and the Socket.IO realtime gateway (README §7).
+Node.js + Fastify + tRPC API: ingestion endpoints, entity and track queries, and the realtime gateway (README §7).
 
 **Status:** server and the `entities` / `tracks` routers from
 [Plan 04](../../design/build-roadmap.md#plan-04--opensky-fetcher-bullmq-scheduled-job--entities-api);
-database client from Plan 03. Copy `.env.example` to `.env` for local settings.
+database client from Plan 03; the live feed (`/ws/tracks`) from Plan 08. Copy `.env.example` to `.env` for local settings.
 
 ## Running it
 
@@ -29,6 +29,25 @@ curl 'http://localhost:4000/trpc/entities.list?input=%7B%22limit%22%3A5%7D'   # 
 On the wire, timestamps are ISO strings, `h3_cell` is the H3 index as hex, and
 `geom` is a GeoJSON point. The types are `EntitySummary` and `TrackPoint` in
 `@idrisi/shared`; web clients can import `AppRouter` from `src/routers/index.ts`.
+
+## Live feed (Plan 08)
+
+`GET /ws/tracks` is a plain WebSocket. The worker publishes every stored track
+point to the Redis Stream `REDIS_TRACKS_STREAM` (default `idrisi.tracks`, capped at
+`REDIS_TRACKS_MAXLEN` entries) as a position event v1 from `bayt-al-hikma/contracts`;
+each API replica tails the stream itself (`XREAD BLOCK`) and pushes
+`{"type":"tracks","points":[TrackPoint, …]}` to its clients. Clients send nothing.
+
+- The feed starts at the stream's end; a client catches up with `tracks.recent` on connect.
+- With `CORS_ORIGIN` set, a browser from another origin is refused (close code 1008).
+- A client with more than 4 MiB unsent is closed (1013) and reconnects; a client that
+  misses a ping is dropped.
+- If Redis goes away the reader retries every second and carries on from the last
+  entry it read; without `REDIS_URL` the API serves no live feed.
+
+Plain WebSocket rather than Socket.IO: the browser needs one message type and no
+rooms, and because every replica reads the stream itself, replicas need no
+Socket.IO Redis adapter to share state.
 
 ## Database client
 

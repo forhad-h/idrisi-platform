@@ -13,6 +13,7 @@ import { connect, createJsonLogger, redactUrl } from "@idrisi/db";
 
 import { ConfigError, configFromEnv } from "./config.js";
 import { runOpenSkyTick, type BackoffStore } from "./jobs/opensky.js";
+import { createPublisher } from "./realtime/publish.js";
 import { OPENSKY_QUEUE, OPENSKY_SCHEDULER_ID, startSchedule } from "./queue.js";
 
 const SERVICE = "idrisi-worker";
@@ -77,6 +78,13 @@ async function main(): Promise<void> {
     opensky_credits_per_request: creditsPerRequest(opensky.bbox),
     opensky_interval_ms: opensky.intervalMs,
     h3_resolution: config.h3Resolution,
+    tracks_stream: config.tracksStream.name,
+  });
+
+  const publish = createPublisher({
+    redis,
+    stream: config.tracksStream.name,
+    maxLen: config.tracksStream.maxLen,
   });
 
   const schedule = await startSchedule({
@@ -94,6 +102,7 @@ async function main(): Promise<void> {
         resolution: config.h3Resolution,
         log,
         backoff: redisBackoff(redis),
+        publish,
       }),
   });
 

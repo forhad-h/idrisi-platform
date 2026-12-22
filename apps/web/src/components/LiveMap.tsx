@@ -25,6 +25,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { drawPosition, type Aircraft } from "../lib/aircraft";
 import type { MapConfig } from "../lib/config";
 import { AircraftFeed } from "../lib/feed";
+import { webSocketSource } from "../lib/live";
 import { feedApi } from "../lib/trpc";
 import { AIRCRAFT_ICON } from "./icon";
 
@@ -67,6 +68,7 @@ export default function LiveMap({ config }: { config: MapConfig }) {
         api: feedApi(config.apiUrl),
         pollMs: config.pollMs,
         maxAgeMs: config.maxAgeMs,
+        ...(config.wsUrl ? { live: webSocketSource(config.wsUrl) } : {}),
       }),
   );
   useEffect(() => {
@@ -153,8 +155,9 @@ export default function LiveMap({ config }: { config: MapConfig }) {
           className={state.status === "error" ? "status error" : "status"}
           data-testid="status"
           data-status={state.status}
+          data-mode={state.mode}
         >
-          {statusText(state.status, state.error, state.updatedAt, now)}
+          {statusText(state.status, state.mode, state.error, state.updatedAt, now)}
         </p>
         {offline && (
           <p className="status muted">Basemap unavailable, showing a plain background.</p>
@@ -180,6 +183,7 @@ export default function LiveMap({ config }: { config: MapConfig }) {
 
 function statusText(
   status: string,
+  mode: "live" | "polling",
   error: string | null,
   updatedAt: number | null,
   now: number,
@@ -190,7 +194,8 @@ function statusText(
       ? ""
       : ` · updated ${formatAge(Math.max(0, Math.round((now - updatedAt) / 1000)))}`;
   if (status === "error") return `Can't reach the API: ${error ?? "unknown error"}${updated}`;
-  return `Live, refreshing every second${updated}`;
+  if (mode === "live") return `Live, positions pushed as they arrive${updated}`;
+  return `Polling for positions${updated}`;
 }
 
 function Details({

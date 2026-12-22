@@ -24,8 +24,16 @@ describe("configFromEnv", () => {
         tokenUrl: DEFAULT_OPENSKY_TOKEN_URL,
         timeoutMs: 15_000,
       },
+      tracksStream: { name: "idrisi.tracks", maxLen: 100_000 },
     });
     expect(config.opensky.credentials).toBeUndefined();
+  });
+
+  it("reads the realtime stream settings", () => {
+    expect(
+      configFromEnv({ REDIS_TRACKS_STREAM: "x.tracks", REDIS_TRACKS_MAXLEN: "5000" }).tracksStream,
+    ).toEqual({ name: "x.tracks", maxLen: 5000 });
+    expect(() => configFromEnv({ REDIS_TRACKS_MAXLEN: "10" })).toThrow(/REDIS_TRACKS_MAXLEN/);
   });
 
   it("reads every OpenSky setting, treating blank values as unset", () => {

@@ -17,6 +17,8 @@ export interface ApiConfig {
   /** Origins allowed by CORS (`CORS_ORIGIN`, comma-separated). Empty: CORS off. */
   readonly corsOrigins: readonly string[];
   readonly db: DbConfig;
+  /** Plan 08: the live feed tails this Redis Stream. Null `redisUrl`: no live feed. */
+  readonly realtime: { readonly redisUrl: string | null; readonly stream: string };
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -38,11 +40,16 @@ export function apiConfigFromEnv(env: Env = process.env): ApiConfig {
     .split(",")
     .map((origin) => origin.trim())
     .filter((origin) => origin !== "");
+  const redisUrl = env["REDIS_URL"]?.trim() || null;
+  if (redisUrl !== null && !/^rediss?:\/\//.test(redisUrl)) {
+    throw new ApiConfigError("REDIS_URL must start with redis:// or rediss://");
+  }
   return {
     host,
     port,
     logLevel: logLevel as ApiLogLevel,
     corsOrigins,
     db: dbConfigFromEnv(env as NodeJS.ProcessEnv),
+    realtime: { redisUrl, stream: env["REDIS_TRACKS_STREAM"]?.trim() || "idrisi.tracks" },
   };
 }

@@ -4,7 +4,8 @@
 #   database  the Plan 02 infra check, then migrations and the database
 #             and Redis integration tests against the real data-plane images
 #   stack     builds the app images and runs `make up`: the worker fetches
-#             from the real OpenSky API and the API answers (Plan 04)
+#             from the real OpenSky API and the API answers (Plan 04), and
+#             the live feed accepts a WebSocket (Plan 08)
 #   e2e       builds the map (apps/web) and runs its Playwright tests in
 #             headless Chromium against a mocked API (Plan 05)
 #
@@ -109,6 +110,20 @@ jobs:
         run: |
           curl -fsS 'http://localhost:4000/trpc/entities.list?input=%7B%22limit%22%3A3%7D' | head -c 2000; echo
           curl -fsS 'http://localhost:4000/trpc/tracks.recent?input=%7B%22limit%22%3A3%7D' | head -c 2000; echo
+      - name: The live feed accepts the map's WebSocket (Plan 08)
+        run: |
+          node -e '
+            const ws = new WebSocket("ws://localhost:4000/ws/tracks", { headers: { origin: "http://localhost:3000" } });
+            const t = setTimeout(() => { console.error("no open within 10s"); process.exit(1); }, 10000);
+            ws.onopen = () => { console.log("live feed open"); clearTimeout(t); ws.close(); };
+            ws.onerror = () => { console.error("live feed refused"); process.exit(1); };
+          '
+      - name: Worker publishes stored points to the stream (Plan 08)
+        # Informational: OpenSky may have rate-limited the runner, then nothing is stored.
+        run: |
+          docker compose --project-name idrisi -f infra/docker-compose.yml -f apps/docker-compose.yml \
+            logs --no-color --no-log-prefix worker | grep '"msg":"opensky fetch"' | tail -1
+          echo "idrisi.tracks entries: $(docker compose --project-name idrisi -f infra/docker-compose.yml exec -T redis redis-cli XLEN idrisi.tracks)"
       - name: Container logs
         if: always()
         run: docker compose --project-name idrisi -f infra/docker-compose.yml -f apps/docker-compose.yml logs --no-color --tail=100

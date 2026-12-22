@@ -1,6 +1,10 @@
 /**
- * Keeps the map's aircraft current by polling the API (Plan 05; Plan 08
- * replaces this with push):
+ * Keeps the map's aircraft current.
+ *
+ * With a live source (Plan 08), new points are pushed over a WebSocket and
+ * nothing polls for them: on each (re)connect the feed reads `tracks.recent`
+ * once to fill the gap, then applies what arrives. While the live feed is
+ * down it falls back to polling (Plan 05):
  *
  * - `entities.list` once at start, then every `refreshMs` and whenever new
  *   aircraft show up, for callsigns and countries;
@@ -14,6 +18,7 @@
  */
 import type { EntitySummary, TrackPoint } from "@idrisi/shared";
 
+import type { LiveSource } from "./live";
 import {
   applyPoints,
   fromEntity,
@@ -40,11 +45,15 @@ export interface FeedOptions {
   readonly refreshMs?: number;
   /** @default 60_000 */
   readonly overlapMs?: number;
+  /** Pushes new points; absent, the feed polls every `pollMs`. */
+  readonly live?: LiveSource;
   readonly now?: () => number;
 }
 
 export interface FeedState {
   readonly status: "loading" | "ok" | "error";
+  /** `live` while points are pushed, `polling` otherwise. */
+  readonly mode: "live" | "polling";
   readonly aircraft: readonly Aircraft[];
   /** Why the last request failed. */
   readonly error: string | null;
@@ -64,13 +73,24 @@ export class AircraftFeed {
   private readonly info = new Map<string, AircraftInfo>();
   private readonly listeners = new Set<() => void>();
   private readonly now: () => number;
-  private state: FeedState = { status: "loading", aircraft: [], error: null, updatedAt: null };
+  private state: FeedState = {
+    status: "loading",
+    mode: "polling",
+    aircraft: [],
+    error: null,
+    updatedAt: null,
+  };
   /** Newest point time seen, epoch ms. */
   private cursor = 0;
   private lastRefresh = 0;
   private refreshWanted = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running = false;
+  private inFlight = false;
+  private kickWanted = false;
+  private liveConnected = false;
+  private catchUpWanted = false;
+  private disconnectLive: (() => void) | null = null;
 
   constructor(private readonly opts: FeedOptions) {
     this.now = opts.now ?? Date.now;
@@ -86,13 +106,46 @@ export class AircraftFeed {
   start(): void {
     if (this.running) return;
     this.running = true;
+    this.disconnectLive =
+      this.opts.live?.connect({
+        onOpen: () => this.liveOpened(),
+        onPoints: (points) => this.applyLive(points),
+        onClose: () => this.liveClosed(),
+      }) ?? null;
     void this.loop();
   }
 
   stop(): void {
     this.running = false;
+    this.disconnectLive?.();
+    this.disconnectLive = null;
+    this.liveConnected = false;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+  }
+
+  /** Exposed for tests: the live source connected. */
+  liveOpened(): void {
+    this.liveConnected = true;
+    this.catchUpWanted = true;
+    this.kick();
+  }
+
+  /** Exposed for tests: the live source dropped; polling takes over. */
+  liveClosed(): void {
+    this.liveConnected = false;
+    this.publish({ ...this.patch(), mode: "polling" });
+    this.kick();
+  }
+
+  /** Exposed for tests: points pushed by the live source. */
+  applyLive(points: readonly TrackPoint[]): void {
+    const { unknown } = applyPoints(this.aircraft, this.info, points);
+    if (unknown > 0) this.refreshWanted = true;
+    for (const p of points) this.cursor = Math.max(this.cursor, Date.parse(p.ts));
+    const now = this.now();
+    pruneStale(this.aircraft, now, this.opts.maxAgeMs);
+    this.publish({ status: "ok", mode: "live", error: null, updatedAt: now });
   }
 
   /** One round: refresh entities when due, then read new points. Exposed for tests. */
@@ -107,22 +160,55 @@ export class AircraftFeed {
       ) {
         await this.refreshEntities(now);
       }
-      await this.readPoints(now);
+      const live = this.liveConnected;
+      if (!live || this.catchUpWanted) {
+        this.catchUpWanted = false;
+        await this.readPoints(now);
+      }
       pruneStale(this.aircraft, now, this.opts.maxAgeMs);
-      this.publish({ status: "ok", error: null, updatedAt: now });
+      this.publish({ status: "ok", mode: live ? "live" : "polling", error: null, updatedAt: now });
     } catch (error) {
       this.publish({
+        ...this.patch(),
         status: "error",
         error: (error as Error).message,
-        updatedAt: this.state.updatedAt,
       });
     }
   }
 
   private async loop(): Promise<void> {
     if (!this.running) return;
-    await this.tick();
-    if (this.running) this.timer = setTimeout(() => void this.loop(), this.opts.pollMs);
+    this.inFlight = true;
+    this.kickWanted = false;
+    try {
+      await this.tick();
+    } finally {
+      this.inFlight = false;
+    }
+    if (!this.running) return;
+    // Live: no polling for points, only the entity refresh check.
+    const delay = this.kickWanted
+      ? 0
+      : this.liveConnected
+        ? Math.min(UNKNOWN_REFRESH_MS, this.opts.refreshMs ?? 30_000)
+        : this.opts.pollMs;
+    this.timer = setTimeout(() => void this.loop(), delay);
+  }
+
+  /** Runs a round now, or right after the one in progress. */
+  private kick(): void {
+    if (!this.running) return;
+    if (this.inFlight) {
+      this.kickWanted = true;
+      return;
+    }
+    if (this.timer) clearTimeout(this.timer);
+    void this.loop();
+  }
+
+  private patch(): Omit<FeedState, "aircraft"> {
+    const { status, mode, error, updatedAt } = this.state;
+    return { status, mode, error, updatedAt };
   }
 
   private async refreshEntities(now: number): Promise<void> {

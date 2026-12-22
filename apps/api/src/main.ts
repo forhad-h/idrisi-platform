@@ -5,8 +5,12 @@
  *   pnpm -F @idrisi/api dev     # watch mode, from source
  *   node dist/main.js           # the bundled container entry point
  */
+import { Redis } from "ioredis";
+
 import { ApiConfigError, apiConfigFromEnv } from "./config.js";
 import { DbConfigError, createDbPool } from "./db/client.js";
+import { TrackHub } from "./realtime/hub.js";
+import { TrackStreamReader } from "./realtime/stream.js";
 import { SERVICE, buildServer } from "./server.js";
 
 function fatal(msg: string, error: Error): void {
@@ -29,11 +33,30 @@ async function main(): Promise<void> {
   }
 
   const db = createDbPool(config.db);
+  const hub = new TrackHub();
   const app = await buildServer({
     db,
     logLevel: config.logLevel,
     corsOrigins: config.corsOrigins,
+    ...(config.realtime.redisUrl ? { realtime: { hub } } : {}),
   });
+
+  let reader: TrackStreamReader | null = null;
+  if (config.realtime.redisUrl) {
+    // Its own connection: XREAD BLOCK holds it. ioredis reconnects by itself;
+    // the reader retries while it does.
+    const redis = new Redis(config.realtime.redisUrl, { maxRetriesPerRequest: 1 });
+    redis.on("error", () => {});
+    reader = new TrackStreamReader({
+      redis,
+      stream: config.realtime.stream,
+      onPoints: (points) => hub.publish(points),
+      log: (level, msg, detail) => app.log[level](detail ?? {}, msg),
+    });
+    reader.start();
+    app.log.info({ stream: config.realtime.stream }, "live tracks: reading stream");
+  }
+
   await app.listen({ host: config.host, port: config.port });
 
   let stopping = false;
@@ -42,6 +65,7 @@ async function main(): Promise<void> {
     stopping = true;
     app.log.info({ signal }, "api stopping");
     try {
+      await reader?.stop();
       await app.close();
       await db.end();
     } catch (error) {

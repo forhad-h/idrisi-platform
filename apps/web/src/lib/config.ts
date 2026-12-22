@@ -7,12 +7,17 @@
 export interface MapConfig {
   /** Base URL of the idrisi API, as the browser reaches it. */
   readonly apiUrl: string;
+  /**
+   * WebSocket base of the API's live feed (Plan 08). `NEXT_PUBLIC_WS_URL`,
+   * or the API URL with ws(s)://. Null (`off`): poll only.
+   */
+  readonly wsUrl: string | null;
   /** A MapLibre style URL. If it can't load, the map falls back to a plain background. */
   readonly styleUrl: string;
   /** Initial view, `[longitude, latitude]`. */
   readonly center: readonly [number, number];
   readonly zoom: number;
-  /** How often to ask the API for new track points. */
+  /** How often to ask the API for new track points while the live feed is down. */
   readonly pollMs: number;
   /** Aircraft whose newest point is older than this leave the map. */
   readonly maxAgeMs: number;
@@ -20,6 +25,7 @@ export interface MapConfig {
 
 export const DEFAULT_MAP_CONFIG: MapConfig = {
   apiUrl: "http://localhost:4000",
+  wsUrl: "ws://localhost:4000",
   // OpenFreeMap: free, no key. The MapLibre demo style shows only country
   // outlines, which is close to blank over a city.
   styleUrl: "https://tiles.openfreemap.org/styles/liberty",
@@ -51,10 +57,19 @@ function center(raw: string | undefined): readonly [number, number] {
   return DEFAULT_MAP_CONFIG.center;
 }
 
+function wsUrl(raw: string | undefined, apiUrl: string): string | null {
+  const value = raw?.trim();
+  if (value?.toLowerCase() === "off") return null;
+  if (value && /^wss?:\/\//.test(value)) return value.replace(/\/+$/, "");
+  return apiUrl.replace(/^http/, "ws");
+}
+
 export function mapConfigFromEnv(env: Env): MapConfig {
   const d = DEFAULT_MAP_CONFIG;
+  const apiUrl = (env["NEXT_PUBLIC_API_URL"]?.trim() || d.apiUrl).replace(/\/+$/, "");
   return {
-    apiUrl: (env["NEXT_PUBLIC_API_URL"]?.trim() || d.apiUrl).replace(/\/+$/, ""),
+    apiUrl,
+    wsUrl: wsUrl(env["NEXT_PUBLIC_WS_URL"], apiUrl),
     styleUrl: env["NEXT_PUBLIC_MAP_STYLE_URL"]?.trim() || d.styleUrl,
     center: center(env["NEXT_PUBLIC_MAP_CENTER"]),
     zoom: positive(env["NEXT_PUBLIC_MAP_ZOOM"], d.zoom),
