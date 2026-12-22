@@ -4,9 +4,9 @@
  * message that names it, instead of a fetcher misbehaving later.
  */
 import { DEV_DATABASE_URL, isLogLevel, type LogLevel } from "@idrisi/db";
-import { DEFAULT_RESOLUTION, MAX_RESOLUTION } from "@idrisi/h3";
-
-import { parseBbox, type Bbox } from "./opensky/bbox.js";
+import { parseBBox, toOpenSkyBox, type OpenSkyBox } from "bayt-al-hikma/geo";
+import { DEFAULT_RESOLUTION, MAX_RESOLUTION } from "bayt-al-hikma/h3";
+import { OPENSKY_API_URL, OPENSKY_TOKEN_URL, type OpenSkyCredentials } from "bayt-al-hikma/opensky";
 
 /** Thrown when a setting in the environment is missing or invalid. */
 export class ConfigError extends Error {
@@ -14,15 +14,12 @@ export class ConfigError extends Error {
 }
 
 /** OAuth2 client credentials for OpenSky (both or neither). */
-export interface OpenSkyCredentials {
-  readonly clientId: string;
-  readonly clientSecret: string;
-}
+export type { OpenSkyCredentials };
 
 export interface OpenSkyConfig {
   /** `OPENSKY_ENABLED` (default true). `false` keeps the scheduler off. */
   readonly enabled: boolean;
-  readonly bbox: Bbox;
+  readonly bbox: OpenSkyBox;
   readonly intervalMs: number;
   /** Absent: anonymous access. */
   readonly credentials?: OpenSkyCredentials;
@@ -46,9 +43,8 @@ export interface WorkerConfig {
 /** New York City, matching `.env.example` and README §9 Phase 1. */
 export const DEFAULT_OPENSKY_BBOX = "40.4,-74.3,41.0,-73.6";
 export const DEFAULT_OPENSKY_INTERVAL_MS = 30_000;
-export const DEFAULT_OPENSKY_API_URL = "https://opensky-network.org/api";
-export const DEFAULT_OPENSKY_TOKEN_URL =
-  "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token";
+export const DEFAULT_OPENSKY_API_URL = OPENSKY_API_URL;
+export const DEFAULT_OPENSKY_TOKEN_URL = OPENSKY_TOKEN_URL;
 /** OpenSky's anonymous data refreshes every 10 s; polling faster only spends quota. */
 export const MIN_OPENSKY_INTERVAL_MS = 5_000;
 
@@ -122,9 +118,15 @@ export function configFromEnv(env: Env = process.env): WorkerConfig {
     throw new ConfigError("REDIS_URL must start with redis:// or rediss://");
   }
 
-  let bbox: Bbox;
+  let bbox: OpenSkyBox;
   try {
-    bbox = parseBbox(read(env, "OPENSKY_BBOX") ?? DEFAULT_OPENSKY_BBOX);
+    // `lamin,lomin,lamax,lomax`. OpenSky cannot query across the antimeridian.
+    bbox = toOpenSkyBox(
+      parseBBox(read(env, "OPENSKY_BBOX") ?? DEFAULT_OPENSKY_BBOX, {
+        order: "latlon",
+        allowAntimeridian: false,
+      }),
+    );
   } catch (error) {
     throw new ConfigError(`OPENSKY_BBOX: ${(error as Error).message}`);
   }

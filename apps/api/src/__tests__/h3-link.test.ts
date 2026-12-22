@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_RESOLUTION, cellToBigInt, latLngToCell } from "@idrisi/h3";
+import { DEFAULT_RESOLUTION, cellToBigInt, latLngToCell } from "bayt-al-hikma/h3";
 
-// Plan 01: proves this app resolves the @idrisi/h3 workspace package, both
+// Proves this app resolves the shared bayt-al-hikma/h3 entry point, both
 // for `tsc` (typecheck) and at runtime (this test).
-describe("@idrisi/h3 workspace link", () => {
+describe("bayt-al-hikma/h3 link", () => {
   it("indexes a point with the shared helper", () => {
     const cell = latLngToCell(40.7128, -74.006);
     expect(DEFAULT_RESOLUTION).toBe(7);

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import type { FetchStatesResult } from "bayt-al-hikma/opensky";
+
 import type { LogRecord, Sql } from "@idrisi/db";
 
-import { parseBbox } from "../../opensky/bbox.js";
-import type { FetchStatesResult } from "../../opensky/client.js";
 import { DEFAULT_RATE_LIMIT_BACKOFF_MS, runOpenSkyTick, type BackoffStore } from "../opensky.js";
 
-const NYC = parseBbox("40.4,-74.3,41.0,-73.6");
+const NYC = { lamin: 40.4, lomin: -74.3, lamax: 41.0, lomax: -73.6 };
 const NOW = Date.parse("2026-12-18T12:00:00Z");
 
 function memoryBackoff(initial: number | null = null): BackoffStore & { value: number | null } {

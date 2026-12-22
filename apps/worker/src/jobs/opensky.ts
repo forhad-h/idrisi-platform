@@ -9,9 +9,10 @@
  */
 import type { Logger, LogLevel, Sql } from "@idrisi/db";
 
-import type { Bbox } from "../opensky/bbox.js";
-import type { FetchStatesResult } from "../opensky/client.js";
-import { parseStates, type SkipReason } from "../opensky/state-vector.js";
+import type { OpenSkyBox } from "bayt-al-hikma/geo";
+import type { FetchStatesResult, SkipReason } from "bayt-al-hikma/opensky";
+
+import { parseObservations } from "../opensky/observation.js";
 import { writeObservations } from "../store/observations.js";
 
 /** Remembers until when OpenSky asked us to stop calling. */
@@ -24,10 +25,10 @@ export interface BackoffStore {
 export interface OpenSkyTickDeps {
   readonly client: {
     readonly auth: "oauth2" | "anonymous";
-    fetchStates(bbox: Bbox): Promise<FetchStatesResult>;
+    fetchStates(bbox: OpenSkyBox): Promise<FetchStatesResult>;
   };
   readonly sql: Sql;
-  readonly bbox: Bbox;
+  readonly bbox: OpenSkyBox;
   readonly resolution: number;
   readonly log: Logger;
   readonly backoff: BackoffStore;
@@ -130,7 +131,7 @@ export async function runOpenSkyTick(deps: OpenSkyTickDeps): Promise<TickSummary
       );
     }
 
-    const parsed = parseStates(fetched.response, deps.resolution);
+    const parsed = parseObservations(fetched.response, deps.resolution);
     const written = await writeObservations(
       deps.sql,
       { source: "opensky", entityType: "aircraft" },

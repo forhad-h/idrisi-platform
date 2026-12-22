@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createTestSchema, testDatabaseUrl, type TestSchema } from "@idrisi/db/testing";
-import { cellToBigInt, latLngToCell } from "@idrisi/h3";
+import { cellToBigInt, latLngToCell } from "bayt-al-hikma/h3";
 import type { EntitySummary, TrackPoint } from "@idrisi/shared";
 
 import { createDbPool, type DbPool } from "../../db/client.js";

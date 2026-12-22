@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { cellToBigInt, bigIntToCell, latLngToCell } from "@idrisi/h3";
+import { cellToBigInt, bigIntToCell, latLngToCell } from "bayt-al-hikma/h3";
 import type { EntityRow, TrackRow } from "@idrisi/shared";
 
 import { createTestSchema, testDatabaseUrl, type TestSchema } from "../testing.js";

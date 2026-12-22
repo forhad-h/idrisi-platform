@@ -59,15 +59,15 @@ importers:
       '@fastify/cors':
         specifier: ^11.4.3
         version: 11.4.3
-      '@idrisi/h3':
-        specifier: workspace:*
-        version: link:../../packages/h3
       '@idrisi/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@trpc/server':
         specifier: ^11.37.1
         version: 11.37.1(fastify@5.12.10)(typescript@6.0.3)
+      bayt-al-hikma:
+        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz
+        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz
       fastify:
         specifier: ^5.12.10
         version: 5.12.10
@@ -114,12 +114,12 @@ importers:
       '@idrisi/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@idrisi/h3':
-        specifier: workspace:*
-        version: link:../../packages/h3
       '@idrisi/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      bayt-al-hikma:
+        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz
+        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz
       bullmq:
         specifier: ^6.7.16
         version: 6.7.16(ioredis@6.2.0)(pg@8.23.1)
@@ -145,13 +145,13 @@ importers:
 
   packages/db:
     dependencies:
+      bayt-al-hikma:
+        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz
+        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz
       postgres:
         specifier: ^4.3.0
         version: 4.3.0
     devDependencies:
-      '@idrisi/h3':
-        specifier: workspace:*
-        version: link:../h3
       '@idrisi/shared':
         specifier: workspace:*
         version: link:../shared
@@ -161,22 +161,6 @@ importers:
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16))
-
-  packages/h3:
-    dependencies:
-      h3-js:
-        specifier: ^4.5.0
-        version: 4.5.0
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 22.20.8
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -774,6 +758,11 @@ packages:
   balanced-match@4.0.4:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
     engines: {node: 18 || 20 || >=22}
+
+  bayt-al-hikma@https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz:
+    resolution: {tarball: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz}
+    version: 0.1.0
+    engines: {node: '>=22.12.0'}
 
   brace-expansion@5.1.6:
     resolution: {integrity: sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw==}
@@ -1955,6 +1944,10 @@ snapshots:
       fastq: 1.20.5
 
   balanced-match@4.0.4: {}
+
+  bayt-al-hikma@https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz:
+    dependencies:
+      h3-js: 4.5.0
 
   brace-expansion@5.1.6:
     dependencies:

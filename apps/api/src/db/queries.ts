@@ -3,7 +3,7 @@
  * types (`@idrisi/shared` `EntitySummary` / `TrackPoint`): ISO timestamps,
  * GeoJSON points and hex H3 cells.
  */
-import { bigIntToCell } from "@idrisi/h3";
+import { bigIntToCell } from "bayt-al-hikma/h3";
 import type { EntitySummary, JsonObject, PointGeometry, TrackPoint } from "@idrisi/shared";
 
 import { queryRows, type Queryable } from "./client.js";

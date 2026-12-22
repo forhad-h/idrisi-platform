@@ -7,12 +7,12 @@
  */
 import { Redis } from "ioredis";
 
+import { OpenSkyClient, creditsPerRequest, openSkyBoxAreaSqDeg } from "bayt-al-hikma/opensky";
+
 import { connect, createJsonLogger, redactUrl } from "@idrisi/db";
 
 import { ConfigError, configFromEnv } from "./config.js";
 import { runOpenSkyTick, type BackoffStore } from "./jobs/opensky.js";
-import { bboxAreaSqDeg, creditsPerRequest } from "./opensky/bbox.js";
-import { OpenSkyClient } from "./opensky/client.js";
 import { OPENSKY_QUEUE, OPENSKY_SCHEDULER_ID, startSchedule } from "./queue.js";
 
 const SERVICE = "idrisi-worker";
@@ -73,7 +73,7 @@ async function main(): Promise<void> {
     opensky_enabled: opensky.enabled,
     opensky_auth: client.auth,
     opensky_bbox: opensky.bbox,
-    opensky_bbox_sq_deg: Number(bboxAreaSqDeg(opensky.bbox).toFixed(2)),
+    opensky_bbox_sq_deg: Number(openSkyBoxAreaSqDeg(opensky.bbox).toFixed(2)),
     opensky_credits_per_request: creditsPerRequest(opensky.bbox),
     opensky_interval_ms: opensky.intervalMs,
     h3_resolution: config.h3Resolution,
