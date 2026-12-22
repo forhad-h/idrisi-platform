@@ -652,7 +652,28 @@ mature.
 
 ## Plan 11 — Geofence CRUD + H3 evaluation
 
-**Status:** Not started. Anchored to `README.md` §9 Phase 3.
+**Status:** Complete. Anchored to `README.md` §9 Phase 3. Notes on what
+was built:
+
+- Migration `0004-geofences.sql` adds `h3_covering BIGINT[]` (GIN index),
+  `h3_resolution` and `updated_at`, and a validity check (a polygon that
+  crosses itself is refused with a 400). The covering is
+  `bayt-al-hikma` `h3.polygonCovering` at the finest resolution up to 7
+  that stays under 10,000 cells (chosen from the polygon's area, so a
+  continent never computes millions of cells), recomputed on every write.
+- `apps/api/src/geo/geofence-index.ts` is the evaluator: H3 prefilter, then
+  `geo.pointInPolygon`. It has no al-Idrisi dependencies; the reuse guide
+  wants it in bayt-al-hikma for Ibn Majid and Nizam al-Mulk, so it is ready
+  to move there. 1,000 entities × 100 geofences: well under 100 ms in the
+  unit test.
+- API: `geofences.list/byId/create/update/delete`, `geofences.inside`
+  (database-side: H3 prefilter when the covering is at resolution 7, then
+  PostGIS `ST_Covers`) and `geofences.occupancy` (every active geofence, in
+  memory). "Inside" means the entity's newest point, at most 10 minutes old
+  by default.
+- Web: a small built-in drawing tool (click corners, name, save) rather than
+  Terra Draw, with geofences drawn as a polygon layer and a live count of
+  aircraft inside each.
 
 **Goal:** Analysts can draw polygons on the map; the system tracks which
 entities are inside.

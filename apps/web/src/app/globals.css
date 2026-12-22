@@ -118,3 +118,51 @@ body {
   margin: 0;
   text-align: right;
 }
+
+.geofences {
+  bottom: 24px;
+  left: 12px;
+  width: 260px;
+}
+
+.geofences h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.geofences ul {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.geofences li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0;
+}
+
+.geofences li .name {
+  flex: 1;
+  font-weight: 600;
+}
+
+.geofences .count {
+  color: #cdd6e4;
+}
+
+.geofences input {
+  width: 100%;
+  margin: 4px 0;
+  box-sizing: border-box;
+}
+
+.geofences .row {
+  display: flex;
+  gap: 6px;
+}
+
+.map.drawing {
+  cursor: crosshair;
+}

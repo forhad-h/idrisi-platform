@@ -21,7 +21,7 @@ interface TrackSqlRow {
   source: string;
 }
 
-interface EntitySqlRow {
+export interface EntitySqlRow {
   id: string;
   external_id: string;
   source: string;
@@ -62,7 +62,7 @@ export function toTrackPoint(row: TrackSqlRow): TrackPoint {
   };
 }
 
-function toEntitySummary(row: EntitySqlRow): EntitySummary {
+export function toEntitySummary(row: EntitySqlRow): EntitySummary {
   const last = row.last_track;
   return {
     id: row.id,
@@ -90,7 +90,7 @@ function toEntitySummary(row: EntitySqlRow): EntitySummary {
 
 // The newest point per entity: one index probe on tracks_entity_ts each.
 // h3_cell goes out as text so JSON keeps all 64 bits.
-const ENTITY_SELECT = `
+export const ENTITY_SELECT = `
   SELECT e.id, e.external_id, e.source, e.entity_type, e.callsign, e.name,
          e.classification, e.metadata, e.created_at, e.updated_at,
          CASE WHEN lt.entity_id IS NULL THEN NULL ELSE json_build_object(
