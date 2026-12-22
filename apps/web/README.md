@@ -19,6 +19,10 @@ make up                        # data plane, worker and API (the API on :4000)
 pnpm -F @idrisi/web dev        # the map on http://localhost:3000
 ```
 
+**Geofences (Plan 11):** *Draw geofence* in the lower-left panel, click the map to
+add corners, name it and save. Saved geofences are drawn in amber, each with the
+number of aircraft on the map inside it; × deletes one.
+
 `GET /api/healthz` answers 200 while the web app runs.
 
 ## Settings

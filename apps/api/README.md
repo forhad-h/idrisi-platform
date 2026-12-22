@@ -19,6 +19,11 @@ database client from Plan 03; the live feed (`/ws/tracks`) from Plan 08. Copy `.
 | `GET /trpc/entities.list` | Entities with their newest track point (`last_track`), newest first. Optional input: `source`, `entityType`, `seenWithinMs`, `limit` (default 1000, at most 5000). |
 | `GET /trpc/entities.byId?input={"id":"<uuid>"}` | One entity, or a `NOT_FOUND` error. |
 | `GET /trpc/tracks.recent` | Track points newer than `sinceMs` (epoch ms, default 5 minutes ago), oldest first. Optional `entityId`; without it, all entities over at most the last day. `limit` defaults to 1000, at most 10000. |
+| `GET /trpc/geofences.list` | Geofences (`{"activeOnly":true}` for active only), oldest first. |
+| `POST /trpc/geofences.create` | `{"name","geom":<GeoJSON Polygon>,"description"?,"classification"?,"active"?}`. Rings must be closed with 3+ corners; a self-crossing polygon is a 400. The H3 covering is computed on save. |
+| `POST /trpc/geofences.update` / `geofences.delete` | Change any field by `id` / delete (409 while alerts refer to it: deactivate instead). |
+| `GET /trpc/geofences.inside?input={"id":"<uuid>"}` | Entities whose newest point (default: at most 10 minutes old, `seenWithinMs`) is inside, by PostGIS. |
+| `GET /trpc/geofences.occupancy` | Every active geofence with the ids of the entities inside, from the in-memory H3 index. |
 
 Input is tRPC's GET form, URL-encoded JSON:
 

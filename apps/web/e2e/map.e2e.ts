@@ -13,6 +13,9 @@ async function mockApi(page: Page, count?: { entities: number; tracks: number })
     if (count) count.tracks += 1;
     await route.fulfill({ contentType: "application/json", body: trpcBody([]) });
   });
+  await page.route("http://api.idrisi.test/trpc/geofences.list**", async (route) => {
+    await route.fulfill({ contentType: "application/json", body: trpcBody([]) });
+  });
   return aircraft;
 }
 
@@ -104,6 +107,65 @@ test.describe("with the basemap host blocked", () => {
     await expect(details).toContainText("United States");
     await details.getByRole("button", { name: "Close" }).click();
     await expect(details).toBeHidden();
+  });
+
+  test("draws a geofence, saves it and counts the aircraft inside", async ({ page }) => {
+    const aircraft = await mockApi(page);
+    const saved: unknown[] = [];
+    let created: Record<string, unknown> | null = null;
+    // Registered after mockApi, so it wins for geofences.list.
+    await page.route("http://api.idrisi.test/trpc/geofences.list**", async (route) => {
+      await route.fulfill({
+        contentType: "application/json",
+        body: trpcBody(created ? [created] : []),
+      });
+    });
+    await page.route("http://api.idrisi.test/trpc/geofences.create**", async (route) => {
+      const input = route.request().postDataJSON() as { name: string; geom: unknown };
+      saved.push(input);
+      created = {
+        id: "11111111-1111-4111-8111-111111111111",
+        name: input.name,
+        description: null,
+        geom: input.geom,
+        classification: "UNCLASSIFIED",
+        active: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        h3_resolution: 7,
+        h3_cell_count: 40,
+      };
+      await route.fulfill({ contentType: "application/json", body: trpcBody(created) });
+    });
+    await page.goto("/");
+    await expect(map(page)).toHaveAttribute("data-aircraft-count", String(aircraft.length));
+    const panel = page.getByTestId("geofences");
+    await panel.getByRole("button", { name: "Draw geofence" }).click();
+    const box = await map(page).boundingBox();
+    if (!box) throw new Error("map not laid out");
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    for (const [dx, dy] of [
+      [-120, -90],
+      [120, -90],
+      [120, 90],
+      [-120, 90],
+    ] as const) {
+      await page.mouse.click(cx + dx, cy + dy);
+    }
+    await expect(panel).toContainText("4 so far");
+    await panel.getByLabel("Geofence name").fill("Midtown box");
+    await panel.getByRole("button", { name: "Save" }).click();
+
+    const row = panel.getByTestId("geofence");
+    await expect(row).toContainText("Midtown box");
+    expect(saved).toHaveLength(1);
+    const ring = (saved[0] as { geom: { coordinates: number[][][] } }).geom.coordinates[0] ?? [];
+    expect(ring).toHaveLength(5);
+    expect(ring[0]).toEqual(ring[4]);
+    const inside = Number((await row.getByTestId("geofence-inside").textContent())?.split(" ")[0]);
+    expect(inside).toBeGreaterThan(10);
+    expect(inside).toBeLessThan(aircraft.length);
   });
 
   test("says so when the API can't be reached", async ({ page }) => {

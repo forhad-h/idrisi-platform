@@ -1,7 +1,7 @@
 "use client";
 
 import type { PickingInfo } from "@deck.gl/core";
-import { IconLayer } from "@deck.gl/layers";
+import { IconLayer, PathLayer, PolygonLayer, ScatterplotLayer } from "@deck.gl/layers";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import {
   ALTITUDE_COLOR_STOPS,
@@ -20,13 +20,16 @@ import {
   setWorkerUrl,
   type StyleSpecification,
 } from "maplibre-gl";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { GeofenceSummary } from "@idrisi/shared";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { drawPosition, type Aircraft } from "../lib/aircraft";
 import type { MapConfig } from "../lib/config";
 import { AircraftFeed } from "../lib/feed";
+import { countInside, polygonFromCorners } from "../lib/geofences";
 import { webSocketSource } from "../lib/live";
-import { feedApi } from "../lib/trpc";
+import { feedApi, geofenceApi } from "../lib/trpc";
+import { GeofencePanel } from "./GeofencePanel";
 import { AIRCRAFT_ICON } from "./icon";
 
 /** Copied into public/ by scripts/copy-maplibre-worker.mjs. */
@@ -36,6 +39,10 @@ const FRAME_MS = 250;
 /** Aircraft fade once their newest point is this old. */
 const FADE_AFTER_MS = 120_000;
 const SELECTED_COLOR: [number, number, number, number] = [230, 57, 70, 255];
+const GEOFENCE_FILL: [number, number, number, number] = [255, 196, 0, 40];
+const GEOFENCE_LINE: [number, number, number, number] = [255, 196, 0, 220];
+
+type Corner = [lon: number, lat: number];
 
 /** Used when the configured basemap can't load, so the aircraft still draw. */
 const FALLBACK_STYLE: StyleSpecification = {
@@ -77,6 +84,45 @@ export default function LiveMap({ config }: { config: MapConfig }) {
   }, [feed]);
   const state = useSyncExternalStore(feed.subscribe, feed.getState, feed.getState);
 
+  // Geofences (Plan 11): drawn by clicking corners on the map.
+  const [fences] = useState(() => geofenceApi(config.apiUrl));
+  const [geofences, setGeofences] = useState<readonly GeofenceSummary[]>([]);
+  const [fenceError, setFenceError] = useState<string | null>(null);
+  const [drawing, setDrawing] = useState(false);
+  const [corners, setCorners] = useState<readonly Corner[]>([]);
+  const drawingRef = useRef(false);
+  drawingRef.current = drawing;
+  const reloadGeofences = useCallback(async () => {
+    try {
+      setGeofences(await fences.list());
+      setFenceError(null);
+    } catch (error) {
+      setFenceError(`Can't load geofences: ${(error as Error).message}`);
+    }
+  }, [fences]);
+  useEffect(() => {
+    void reloadGeofences();
+  }, [reloadGeofences]);
+  const inside = useMemo(() => countInside(geofences, state.aircraft), [geofences, state.aircraft]);
+  const saveGeofence = async (name: string) => {
+    try {
+      await fences.create({ name, geom: polygonFromCorners(corners) });
+      setDrawing(false);
+      setCorners([]);
+      await reloadGeofences();
+    } catch (error) {
+      setFenceError(`Can't save the geofence: ${(error as Error).message}`);
+    }
+  };
+  const deleteGeofence = async (id: string) => {
+    try {
+      await fences.remove(id);
+      await reloadGeofences();
+    } catch (error) {
+      setFenceError(`Can't delete the geofence: ${(error as Error).message}`);
+    }
+  };
+
   // Create the map and the deck.gl overlay once.
   useEffect(() => {
     if (!containerRef.current) return;
@@ -103,7 +149,16 @@ export default function LiveMap({ config }: { config: MapConfig }) {
     const overlay = new MapboxOverlay({
       interleaved: false,
       layers: [],
-      onClick: (info: PickingInfo<Aircraft>) => setSelectedId(info.object ? info.object.id : null),
+      onClick: (info: PickingInfo<Aircraft>) => {
+        if (drawingRef.current) {
+          const c = info.coordinate;
+          if (c && c.length >= 2) {
+            setCorners((prev) => [...prev, [c[0] as number, c[1] as number]]);
+          }
+          return;
+        }
+        setSelectedId(info.object ? info.object.id : null);
+      },
       getTooltip: (info: PickingInfo<Aircraft>) =>
         info.object ? { text: label(info.object) } : null,
     });
@@ -117,6 +172,33 @@ export default function LiveMap({ config }: { config: MapConfig }) {
 
   const layers = useMemo(
     () => [
+      new PolygonLayer<GeofenceSummary>({
+        id: "geofences",
+        data: geofences,
+        getPolygon: (g) => g.geom.coordinates,
+        getFillColor: GEOFENCE_FILL,
+        getLineColor: GEOFENCE_LINE,
+        lineWidthUnits: "pixels",
+        getLineWidth: 2,
+        stroked: true,
+        filled: true,
+      }),
+      new PathLayer<readonly Corner[]>({
+        id: "geofence-draft",
+        data: corners.length > 1 ? [corners] : [],
+        getPath: (c) => [...c, ...(c.length > 2 ? [c[0] as Corner] : [])],
+        getColor: GEOFENCE_LINE,
+        widthUnits: "pixels",
+        getWidth: 2,
+      }),
+      new ScatterplotLayer<Corner>({
+        id: "geofence-corners",
+        data: corners,
+        getPosition: (c) => c,
+        getFillColor: GEOFENCE_LINE,
+        radiusUnits: "pixels",
+        getRadius: 5,
+      }),
       new IconLayer<Aircraft>({
         id: "aircraft",
         data: state.aircraft,
@@ -135,7 +217,7 @@ export default function LiveMap({ config }: { config: MapConfig }) {
         updateTriggers: { getPosition: [now], getColor: [now, selectedId], getSize: [selectedId] },
       }),
     ],
-    [state.aircraft, now, selectedId],
+    [state.aircraft, now, selectedId, geofences, corners],
   );
   useEffect(() => {
     overlayRef.current?.setProps({ layers });
@@ -146,7 +228,12 @@ export default function LiveMap({ config }: { config: MapConfig }) {
 
   return (
     <div className="app">
-      <div ref={containerRef} className="map" data-testid="map" data-aircraft-count={count} />
+      <div
+        ref={containerRef}
+        className={drawing ? "map drawing" : "map"}
+        data-testid="map"
+        data-aircraft-count={count}
+      />
 
       <section className="panel hud" aria-label="Map status">
         <h1>al-Idrisi · Live map</h1>
@@ -175,6 +262,25 @@ export default function LiveMap({ config }: { config: MapConfig }) {
           </li>
         </ul>
       </section>
+
+      <GeofencePanel
+        geofences={geofences}
+        inside={inside}
+        drawing={drawing}
+        corners={corners.length}
+        error={fenceError}
+        onStart={() => {
+          setSelectedId(null);
+          setCorners([]);
+          setDrawing(true);
+        }}
+        onCancel={() => {
+          setDrawing(false);
+          setCorners([]);
+        }}
+        onSave={(name) => void saveGeofence(name)}
+        onDelete={(id) => void deleteGeofence(id)}
+      />
 
       {selected && <Details aircraft={selected} nowMs={now} onClose={() => setSelectedId(null)} />}
     </div>
