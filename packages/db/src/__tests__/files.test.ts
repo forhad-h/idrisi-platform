@@ -24,6 +24,7 @@ describe("readMigrations", () => {
     expect(migrations.map((m) => m.fileName)).toEqual([
       "0001-init.sql",
       "0002-audit-log-hash-chain.sql",
+      "0003-classification-codes.sql",
     ]);
     expect(migrations[0]).toMatchObject({ version: "0001", name: "init" });
     expect(migrations[1]).toMatchObject({ version: "0002", name: "audit-log-hash-chain" });

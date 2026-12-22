@@ -73,7 +73,7 @@ describe.skipIf(!url)(
       expect(entity).toMatchObject({
         entity_type: "aircraft",
         callsign: "DAL1234",
-        classification: "UNCLASS",
+        classification: "UNCLASSIFIED",
         metadata: { origin_country: "United States" },
       });
 

@@ -39,7 +39,7 @@ describe.skipIf(!url)("api db client (throwaway schema)", { timeout: 60_000 }, (
       `INSERT INTO entities (external_id, source, entity_type, callsign) VALUES ($1, $2, $3, $4) RETURNING *`,
       [aircraft.external_id, aircraft.source, aircraft.entity_type, aircraft.callsign],
     );
-    expect(entity?.classification).toBe("UNCLASS");
+    expect(entity?.classification).toBe("UNCLASSIFIED");
 
     // JFK airport.
     const lat = 40.6413;

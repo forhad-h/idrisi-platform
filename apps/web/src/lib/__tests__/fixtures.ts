@@ -33,7 +33,7 @@ export function entity(
     entity_type: "aircraft",
     callsign,
     name: null,
-    classification: "UNCLASS",
+    classification: "UNCLASSIFIED",
     metadata: { origin_country: "United States" },
     created_at: null,
     updated_at: null,

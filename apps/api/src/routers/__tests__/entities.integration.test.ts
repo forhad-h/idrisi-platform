@@ -104,7 +104,7 @@ describe.skipIf(!url)("entities + tracks API (throwaway schema)", { timeout: 60_
       source: "opensky",
       entity_type: "aircraft",
       callsign: "DAL1234",
-      classification: "UNCLASS",
+      classification: "UNCLASSIFIED",
       metadata: { origin_country: "United States" },
     });
     expect(dal?.last_track).toEqual({

@@ -3,6 +3,7 @@
  * types (`@idrisi/shared` `EntitySummary` / `TrackPoint`): ISO timestamps,
  * GeoJSON points and hex H3 cells.
  */
+import { normalizeClassification } from "bayt-al-hikma/classification";
 import { bigIntToCell } from "bayt-al-hikma/h3";
 import type { EntitySummary, JsonObject, PointGeometry, TrackPoint } from "@idrisi/shared";
 
@@ -70,7 +71,9 @@ function toEntitySummary(row: EntitySqlRow): EntitySummary {
     entity_type: row.entity_type,
     callsign: row.callsign,
     name: row.name,
-    classification: row.classification,
+    // Shared codes on the wire, whatever spelling a row holds (FOUO → CUI).
+    classification:
+      row.classification === null ? null : normalizeClassification(row.classification),
     metadata: row.metadata,
     created_at: row.created_at?.toISOString() ?? null,
     updated_at: row.updated_at?.toISOString() ?? null,

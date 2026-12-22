@@ -52,7 +52,7 @@ describe.skipIf(!url)("core schema (throwaway schema)", { timeout: 60_000 }, () 
 
   it("fills an entity's defaults", () => {
     expect(entity.id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(entity.classification).toBe("UNCLASS");
+    expect(entity.classification).toBe("UNCLASSIFIED");
     expect(entity.metadata).toEqual({});
     expect(entity.created_at).toBeInstanceOf(Date);
   });

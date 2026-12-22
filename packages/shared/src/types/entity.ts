@@ -1,3 +1,5 @@
+import type { ClassificationCode } from "bayt-al-hikma/classification";
+
 import { columnsOf } from "./columns.js";
 import type { JsonObject } from "./geo.js";
 
@@ -7,8 +9,14 @@ export type EntitySource = "opensky" | "aisstream" | "firms" | "usgs" | (string 
 /** What an entity is. Open-ended like {@link EntitySource}. */
 export type EntityType = "aircraft" | "vessel" | "fire" | "earthquake" | (string & {});
 
-/** Handling level (Plan 16 redacts by role). */
-export type Classification = "UNCLASS" | "FOUO" | "SECRET" | (string & {});
+/**
+ * Handling level (Plan 16 redacts by role): one of the shared codes
+ * `UNCLASSIFIED`, `CUI`, `CONFIDENTIAL`, `SECRET`, `TOP_SECRET` from
+ * `bayt-al-hikma/classification`. Read older spellings (`UNCLASS`, `FOUO`)
+ * through `normalizeClassification`. Open-ended: an unrecognised label is
+ * kept as written and ranks above every known level.
+ */
+export type Classification = ClassificationCode | (string & {});
 
 /**
  * A row of `entities`: one tracked thing, unique per `(source, external_id)`.
