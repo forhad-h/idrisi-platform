@@ -1,81 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { bigIntToCell, cellToBigInt, latLngToCell } from "@idrisi/h3";
+import { bigIntToCell, cellToBigInt, latLngToCell } from "bayt-al-hikma/h3";
+import { STATE_VECTOR_FIELDS, parseStateVector } from "bayt-al-hikma/opensky";
 
 import { STATES_EMPTY, STATES_T0, T0 } from "../__fixtures__/states-nyc.js";
-import {
-  STATE_VECTOR_FIELDS,
-  parseStateVector,
-  parseStates,
-  parseStatesResponse,
-  toObservation,
-} from "../state-vector.js";
+import { parseObservations, toObservation } from "../observation.js";
 
-const [airliner, heavy, onGround, blank, noPosition] = STATES_T0.states;
-
-describe("parseStateVector", () => {
-  it("names every field of a 17-field vector", () => {
-    const result = parseStateVector(airliner);
-    expect(result).toEqual({
-      ok: true,
-      state: {
-        icao24: "a4b2c1",
-        callsign: "DAL1234 ",
-        origin_country: "United States",
-        time_position: T0 - 1,
-        last_contact: T0,
-        longitude: -73.7781,
-        latitude: 40.6413,
-        baro_altitude: 1219.2,
-        on_ground: false,
-        velocity: 82.3,
-        true_track: 41.5,
-        vertical_rate: 6.2,
-        sensors: null,
-        geo_altitude: 1264.9,
-        squawk: "3412",
-        spi: false,
-        position_source: 0,
-        category: null,
-      },
-    });
-  });
-
-  it("reads the optional category and lower-cases icao24", () => {
-    const result = parseStateVector(heavy);
-    expect(result.ok && result.state.icao24).toBe("4b1805");
-    expect(result.ok && result.state.category).toBe(6);
-  });
-
-  it("skips a vector without a position", () => {
-    expect(parseStateVector(noPosition)).toEqual({ ok: false, reason: "no_position" });
-  });
-
-  it.each([
-    ["not an array", "a4b2c1"],
-    ["too short", ["deadbe", "BAD", "Nowhere"]],
-    ["bad icao24", ["zzzzzz", null, "X", 1, 1, 0, 0, 0, false, 0, 0, 0, null, 0, null, false, 0]],
-    [
-      "string latitude",
-      ["a4b2c1", null, "X", 1, 1, 0, "40", 0, false, 0, 0, 0, null, 0, null, false, 0],
-    ],
-    [
-      "no last_contact",
-      ["a4b2c1", null, "X", 1, null, 0, 0, 0, false, 0, 0, 0, null, 0, null, false, 0],
-    ],
-    [
-      "on_ground not boolean",
-      ["a4b2c1", null, "X", 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, null, false, 0],
-    ],
-    [
-      "latitude out of range",
-      ["a4b2c1", null, "X", 1, 1, 0, 95, 0, false, 0, 0, 0, null, 0, null, false, 0],
-    ],
-  ])("rejects %s", (_label, raw) => {
-    const result = parseStateVector(raw);
-    expect(result.ok).toBe(false);
-  });
-});
+const [airliner, heavy, onGround, blank] = STATES_T0.states;
 
 describe("toObservation (state vector → entities + tracks row)", () => {
   it("maps an airborne state to the row values", () => {
@@ -145,9 +76,9 @@ describe("toObservation (state vector → entities + tracks row)", () => {
   });
 });
 
-describe("parseStates", () => {
+describe("parseObservations", () => {
   it("parses a response, counts skips and keeps the newest duplicate", () => {
-    const parsed = parseStates(STATES_T0, 7);
+    const parsed = parseObservations(STATES_T0, 7);
     expect(parsed.observations.map((o) => o.externalId).sort()).toEqual([
       "4b1805",
       "a00001",
@@ -160,23 +91,10 @@ describe("parseStates", () => {
   });
 
   it("handles an empty box", () => {
-    expect(parseStates(STATES_EMPTY, 7)).toEqual({
+    expect(parseObservations(STATES_EMPTY, 7)).toEqual({
       observations: [],
       skipped: { malformed: 0, no_position: 0 },
       duplicates: 0,
     });
   });
-});
-
-describe("parseStatesResponse", () => {
-  it("accepts the documented shape", () => {
-    expect(parseStatesResponse(STATES_EMPTY)).toEqual(STATES_EMPTY);
-  });
-
-  it.each([null, [], { states: [] }, { time: "x", states: [] }, { time: 1, states: {} }])(
-    "rejects %j",
-    (body) => {
-      expect(() => parseStatesResponse(body)).toThrow(TypeError);
-    },
-  );
 });

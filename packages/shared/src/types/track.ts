@@ -16,7 +16,7 @@ export interface TrackRow {
   readonly accuracy_m: number | null;
   /**
    * H3 cell at resolution 7 as a `BIGINT`, computed by the writer with
-   * `cellToBigInt(latLngToCell(lat, lon))` from `@idrisi/h3`. The database
+   * `cellToBigInt(latLngToCell(lat, lon))` from `bayt-al-hikma/h3`. The database
    * clients parse `int8` as `bigint`, so no precision is lost.
    */
   readonly h3_cell: bigint | null;

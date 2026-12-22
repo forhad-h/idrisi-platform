@@ -84,4 +84,4 @@ cover: all six tables and the hypertable exist, the shared row types match
 the live columns, `audit_log` ends as §8, a second run changes nothing,
 concurrent runs apply each migration once, an edited migration is refused, a
 failed migration rolls back, the `tracks` GIST and H3 indexes are used
-(`EXPLAIN`), and `h3_cell` holds the `@idrisi/h3` cell of the point.
+(`EXPLAIN`), and `h3_cell` holds the `bayt-al-hikma/h3` cell of the point.

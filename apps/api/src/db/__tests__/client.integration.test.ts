@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createTestSchema, testDatabaseUrl, type TestSchema } from "@idrisi/db/testing";
-import { bigIntToCell, cellToBigInt, latLngToCell } from "@idrisi/h3";
+import { bigIntToCell, cellToBigInt, latLngToCell } from "bayt-al-hikma/h3";
 import type { EntityRow, NewEntity, TrackRow } from "@idrisi/shared";
 
 import { createDbPool, queryRows, type DbPool } from "../client.js";
@@ -27,7 +27,7 @@ describe.skipIf(!url)("api db client (throwaway schema)", { timeout: 60_000 }, (
     await schema?.drop();
   });
 
-  it("inserts an entity and a track whose h3_cell comes from @idrisi/h3", async () => {
+  it("inserts an entity and a track whose h3_cell comes from bayt-al-hikma/h3", async () => {
     const aircraft: NewEntity = {
       external_id: "4b1805",
       source: "opensky",

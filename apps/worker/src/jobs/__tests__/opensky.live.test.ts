@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestSchema, testDatabaseUrl, type TestSchema } from "@idrisi/db/testing";
 
 import { configFromEnv } from "../../config.js";
-import { OpenSkyClient } from "../../opensky/client.js";
+import { OpenSkyClient } from "bayt-al-hikma/opensky";
 import { runOpenSkyTick } from "../opensky.js";
 
 const url = testDatabaseUrl();

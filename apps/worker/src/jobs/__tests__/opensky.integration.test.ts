@@ -6,16 +6,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createTestSchema, testDatabaseUrl, type TestSchema } from "@idrisi/db/testing";
-import { bigIntToCell, latLngToCell } from "@idrisi/h3";
+import { bigIntToCell, latLngToCell } from "bayt-al-hikma/h3";
+import type { FetchStatesResult, StatesResponse } from "bayt-al-hikma/opensky";
 
 import { STATES_EMPTY, STATES_T0, STATES_T1, T0 } from "../../opensky/__fixtures__/states-nyc.js";
-import { parseBbox } from "../../opensky/bbox.js";
-import type { FetchStatesResult } from "../../opensky/client.js";
-import type { StatesResponse } from "../../opensky/state-vector.js";
 import { runOpenSkyTick } from "../opensky.js";
 
 const url = testDatabaseUrl();
-const NYC = parseBbox("40.4,-74.3,41.0,-73.6");
+const NYC = { lamin: 40.4, lomin: -74.3, lamax: 41.0, lomax: -73.6 };
 
 describe.skipIf(!url)(
   "OpenSky tick → entities + tracks (throwaway schema)",

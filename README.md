@@ -461,7 +461,7 @@ Study these (respect licenses):
 |---|---|
 | [`design/observability.md`](./design/observability.md) | Accepted — phased rollout strategy (OpenObserve → Grafana stack → hardening) |
 | [`design/build-roadmap.md`](./design/build-roadmap.md) | Accepted — sequenced **18 plans (00–17), map-first** (first live map slice, then telemetry), that deliver §9. Each plan is 1–3 days, end-to-end verifiable. |
-| `apps/`, `packages/`, root tooling | Plan 00 complete — pnpm monorepo with placeholder packages, shared strict TypeScript config, Vitest, ESLint, Prettier and a `Makefile`. Plan 01 complete — `packages/h3`. |
+| `apps/`, `packages/`, root tooling | Plan 00 complete — pnpm monorepo with placeholder packages, shared strict TypeScript config, Vitest, ESLint, Prettier and a `Makefile`. Plan 01 complete — H3 helpers, now `bayt-al-hikma/h3`. |
 | [`packages/db`](./packages/db/README.md) | Plan 03 complete — §8 schema as SQL migrations with a checksummed, idempotent runner (`pnpm db:migrate`, `pnpm db:reset`); shared row types in `packages/shared`; the API's typed `pg` pool. |
 | [`apps/worker`](./apps/worker/README.md), [`apps/api`](./apps/api/README.md) | Plan 04 complete — OpenSky fetcher every 30s (BullMQ) writing `entities` and `tracks`; Fastify + tRPC API with `/healthz`, `entities.list`, `entities.byId`, `tracks.recent`; both run by `make up`. |
 | [CI](./.github/workflows/ci.yml) | Since Plan 03 — every PR and push to `main`: typecheck, lint, unit tests, the infra check, migrations, database and Redis tests; since Plan 04 also `make up` against live OpenSky. |

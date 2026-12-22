@@ -9,7 +9,7 @@
  * `STATES_T0` covers the cases the parser must handle; `STATES_T1` is the
  * same airspace one fetch (30 s) later.
  */
-import type { StatesResponse } from "../state-vector.js";
+import type { StatesResponse } from "bayt-al-hikma/opensky";
 
 /** 2026-12-18T12:00:00Z */
 export const T0 = 1_797_595_200;
