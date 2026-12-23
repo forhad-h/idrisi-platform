@@ -496,8 +496,26 @@ without touching a single app.
 
 ## Plan 07 — Observability stack: OTel Collector + OpenObserve (production-shaped)
 
-**Status:** Not started. (Nothing of the earlier `observability/` dev
-stack exists in the repository; this plan builds it under `infra/`.)
+**Status:** Complete, with three gaps noted below. Built as
+[`infra/docker-compose.observability.yml`](../infra/docker-compose.observability.yml)
+(OpenObserve `v1.3.0`, OTel Collector contrib `0.167.0`),
+`infra/otel/collector.dev.yaml` and a stubbed `collector.prod.yaml`,
+`apps/docker-compose.otel.yml` (points the app containers at the Collector),
+`make obs/up|down|logs|reset|check`, and `scripts/observability-smoke.sh`,
+which CI runs after `make obs/up` in the stack job. It asserts the Collector
+is healthy and serves self-metrics on `:8888`, a CORS preflight from the map
+passes, and API traces, worker traces, a browser `page.load` span and the
+API's request histogram are all searchable in OpenObserve. Browser
+telemetry (moved here from Plan 06) is `apps/web/src/lib/telemetry.ts`: one
+`page.load` span per visit from navigation timing, OTLP/HTTP to the
+Collector, loaded only when `NEXT_PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+The Collector config shape is a Vitest test (`infra/otel/__tests__`).
+Instruments now use bayt-al-hikma 0.6's lazy counters and histograms.
+
+Gaps: OpenObserve's image has no shell, so it has no Compose healthcheck
+(readiness is polled from the host on the Collector's `:13133`); Postgres
+and Redis logs are not shipped yet; no dashboards or alert rules are
+exported to `infra/observability/` yet.
 
 **Goal:** Stand up the stack that receives Plan 06's telemetry, with
 healthchecks, persistent volumes, proper secrets handling, and the OTel

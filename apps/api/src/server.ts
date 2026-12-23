@@ -6,7 +6,7 @@
  */
 import cors from "@fastify/cors";
 import { SpanKind, SpanStatusCode, type Span } from "@opentelemetry/api";
-import { getMeter, getTracer } from "bayt-al-hikma/telemetry";
+import { getTracer, lazyHistogram } from "bayt-al-hikma/telemetry";
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from "@trpc/server/adapters/fastify";
 import Fastify, { LogController, type FastifyInstance } from "fastify";
 
@@ -35,12 +35,11 @@ export const SERVICE = "idrisi-api";
 // One SERVER span and one duration sample per request (Plan 06). No-ops
 // until main starts the SDK.
 const tracer = getTracer("@idrisi/api");
-// Looked up per use: meters have no proxy, so one made at import would stay a no-op.
-const requestDuration = () =>
-  getMeter("@idrisi/api").createHistogram("http.server.request.duration", {
-    description: "Duration of HTTP server requests",
-    unit: "s",
-  });
+// Lazy: the instrument is made on first use, so it records once the SDK runs.
+const requestDuration = lazyHistogram("@idrisi/api", "http.server.request.duration", {
+  description: "Duration of HTTP server requests",
+  unit: "s",
+});
 const requestSpans = new WeakMap<object, Span>();
 
 async function pingDb(db: Queryable, timeoutMs: number): Promise<void> {
@@ -98,7 +97,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       span.end();
       requestSpans.delete(request);
     }
-    requestDuration().record(reply.elapsedTime / 1000, {
+    requestDuration.record(reply.elapsedTime / 1000, {
       "http.request.method": request.method,
       "http.route": route,
       "http.response.status_code": reply.statusCode,

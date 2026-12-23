@@ -1,0 +1,63 @@
+# OpenTelemetry Collector, production config: a stub until Plan 17 picks
+# the hosting. Same receivers, processors and pipelines as collector.dev.yaml;
+# Plan 17 fills in the exporter (endpoint, TLS, credentials from secrets) and
+# drops the browser CORS rule in favour of the real web origin.
+#
+# Not loaded by any compose file today.
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+  basicauth/backend:
+    client_auth:
+      username: ${env:TELEMETRY_BACKEND_USER}
+      password: ${env:TELEMETRY_BACKEND_PASSWORD}
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+        cors:
+          allowed_origins: ["${env:WEB_ORIGIN}"]
+      grpc:
+        endpoint: 0.0.0.0:4317
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+  batch:
+    timeout: 5s
+    send_batch_size: 8192
+
+exporters:
+  otlphttp/backend:
+    endpoint: ${env:TELEMETRY_BACKEND_URL}
+    auth:
+      authenticator: basicauth/backend
+
+service:
+  extensions: [health_check, basicauth/backend]
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/backend]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/backend]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/backend]

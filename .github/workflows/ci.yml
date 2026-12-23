@@ -135,12 +135,23 @@ jobs:
           docker compose --project-name idrisi -f infra/docker-compose.yml -f apps/docker-compose.yml \
             logs --no-color --no-log-prefix worker | grep '"msg":"opensky fetch"' | tail -1
           echo "idrisi.tracks entries: $(docker compose --project-name idrisi -f infra/docker-compose.yml exec -T redis redis-cli XLEN idrisi.tracks)"
+      - name: Start the telemetry stack (Plan 07)
+        # Adds the OTel Collector and OpenObserve, and restarts the apps exporting to it.
+        env:
+          IDRISI_OTEL_METRIC_INTERVAL_MS: "5000"
+        run: make obs/up
+      - name: Telemetry reaches OpenObserve (API and worker traces, a browser span, metrics)
+        run: make obs/check
       - name: Container logs
         if: always()
-        run: docker compose --project-name idrisi -f infra/docker-compose.yml -f apps/docker-compose.yml logs --no-color --tail=100
+        run: |
+          docker compose --project-name idrisi -f infra/docker-compose.yml -f apps/docker-compose.yml \
+            -f infra/docker-compose.observability.yml -f apps/docker-compose.otel.yml logs --no-color --tail=100
       - name: Stop everything
         if: always()
-        run: make reset
+        run: |
+          make obs/down
+          make reset
 
   e2e:
     name: Map end-to-end tests (Playwright)

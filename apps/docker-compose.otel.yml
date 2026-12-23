@@ -1,0 +1,22 @@
+# Points the app containers at the OTel Collector (Plan 07). `make obs/up`
+# adds this file and infra/docker-compose.observability.yml to the usual
+# stacks; without it the apps export nothing.
+
+x-otel-env: &otel-env
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+  OTEL_METRIC_EXPORT_INTERVAL: ${IDRISI_OTEL_METRIC_INTERVAL_MS:-15000}
+
+services:
+  migrate:
+    environment: *otel-env
+  worker:
+    environment: *otel-env
+    depends_on:
+      otel-collector:
+        condition: service_started
+  api:
+    environment: *otel-env
+    depends_on:
+      otel-collector:
+        condition: service_started
