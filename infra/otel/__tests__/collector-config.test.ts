@@ -47,8 +47,10 @@ describe("collector.dev.yaml", () => {
         "processors": [
           "batch",
           "memory_limiter",
+          "transform/container-logs",
         ],
         "receivers": [
+          "fluentforward",
           "otlp",
         ],
         "serviceExtensions": [
@@ -62,13 +64,21 @@ describe("collector.dev.yaml", () => {
   it("runs traces, metrics and logs from OTLP to the backend, memory limiter first", () => {
     const { pipelines } = config.service;
     expect(Object.keys(pipelines).sort()).toEqual(["logs", "metrics", "traces"]);
-    for (const pipeline of Object.values(pipelines)) {
-      expect(pipeline).toEqual({
+    for (const name of ["traces", "metrics"]) {
+      expect(pipelines[name]).toEqual({
         receivers: ["otlp"],
         processors: ["memory_limiter", "batch"],
         exporters: ["otlphttp/openobserve"],
       });
     }
+  });
+
+  it("also takes Postgres and Redis container logs into the logs pipeline", () => {
+    expect(config.service.pipelines["logs"]).toEqual({
+      receivers: ["otlp", "fluentforward"],
+      processors: ["memory_limiter", "transform/container-logs", "batch"],
+      exporters: ["otlphttp/openobserve"],
+    });
   });
 
   it("lets the map's origin post browser spans", () => {

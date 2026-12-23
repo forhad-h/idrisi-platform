@@ -119,4 +119,7 @@ dev login `admin@idrisi.local` / `Idrisi-dev-2026!` (override with
 are on http://localhost:8888/metrics. For browser spans, run the map with
 `NEXT_PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318`; the
 Collector allows `IDRISI_WEB_ORIGIN` (default `http://localhost:3000`).
-`otel/collector.prod.yaml` is a stub for Plan 17.
+Under `make obs/up`, Postgres and Redis also forward their logs to the
+Collector (Docker's fluentd driver, port `24224`); in OpenObserve they are
+the `idrisi-postgres` and `idrisi-redis` services. `docker compose logs`
+still shows them. `otel/collector.prod.yaml` is a stub for Plan 17.

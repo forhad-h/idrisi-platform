@@ -512,10 +512,15 @@ Collector, loaded only when `NEXT_PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 The Collector config shape is a Vitest test (`infra/otel/__tests__`).
 Instruments now use bayt-al-hikma 0.6's lazy counters and histograms.
 
+Postgres and Redis logs: under `make obs/up` both containers also forward
+their logs through Docker's fluentd driver to the Collector's
+`fluentforward` receiver (`:24224`), which names them `idrisi-postgres` and
+`idrisi-redis`; the smoke test checks both arrive. `docker compose logs`
+keeps working.
+
 Gaps: OpenObserve's image has no shell, so it has no Compose healthcheck
-(readiness is polled from the host on the Collector's `:13133`); Postgres
-and Redis logs are not shipped yet; no dashboards or alert rules are
-exported to `infra/observability/` yet.
+(readiness is polled from the host on the Collector's `:13133`); no
+dashboards or alert rules are exported to `infra/observability/` yet.
 
 **Goal:** Stand up the stack that receives Plan 06's telemetry, with
 healthchecks, persistent volumes, proper secrets handling, and the OTel
