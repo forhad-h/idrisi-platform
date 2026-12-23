@@ -427,9 +427,29 @@ README §9 Phase 1 deliverable minus realtime push.
 
 ## Plan 06 — Telemetry package (`packages/telemetry`) + instrumentation
 
-**Status:** Not started. (An earlier version of this roadmap said a prior
-session had built an `observability/` folder with a sample app; nothing
-of it is in the repository, so this plan starts from scratch.)
+**Status:** Complete for the API, worker and migrator; browser telemetry
+is not built yet. Notes on what was built:
+
+- The bootstrap is shared: `bayt-al-hikma/telemetry` (settings from
+  `OTEL_*`, the common resource attributes, `withSpan`) and
+  `bayt-al-hikma/telemetry-node` (starts the SDK), released in 0.5.0, so
+  Ibn Majid, Nizam al-Mulk and Ibn al-Haytham reuse it. The placeholder
+  `packages/telemetry` was removed.
+- No automatic instrumentation: module patching does not survive the
+  esbuild bundles the images run. Instead: a SERVER span and an
+  `http.server.request.duration` sample per API request, `opensky.fetch` →
+  `opensky.upsert`, `usgs.fetch`, `alerts.evaluate`, one `db.migrate` span
+  per applied migration, and the counters `opensky.records_ingested_total`,
+  `usgs.records_ingested_total`, `alerts.fired_total` plus the
+  `live.clients` gauge. Postgres, Redis and outgoing HTTP calls have no
+  spans of their own yet.
+- Export is OTLP/HTTP to `OTEL_EXPORTER_OTLP_ENDPOINT`; with no endpoint
+  set nothing is exported (so `make up` without Plan 07 stays quiet).
+- `pnpm test:invariant` (also part of `pnpm lint`) fails when app or
+  package code names a telemetry backend, and has a self-test that plants
+  one.
+- Browser telemetry (`apps/web`) moves to Plan 07, next to the Collector it
+  sends to.
 
 **Goal:** One shared OpenTelemetry bootstrap for every service, and
 spans/metrics on the code paths Plans 03–05 created. The neutrality

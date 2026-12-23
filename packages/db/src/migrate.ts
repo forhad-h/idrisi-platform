@@ -1,8 +1,12 @@
 import { performance } from "node:perf_hooks";
 
+import { getTracer, withSpan } from "bayt-al-hikma/telemetry";
+
 import type { Sql } from "./connection.js";
 import { MIGRATIONS_DIR, readMigrations, type MigrationFile } from "./files.js";
 import { silentLogger, type Logger } from "./log.js";
+
+const tracer = getTracer("@idrisi/db");
 
 /** Table that records which migrations have run, in the target schema. */
 export const MIGRATIONS_TABLE = "schema_migrations";
@@ -133,19 +137,25 @@ export async function migrate(sql: Sql, options: MigrateOptions = {}): Promise<M
     }
 
     const started = performance.now();
-    const ran = await sql.begin(async (tx) => {
-      await tx`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
-      const [already] = await tx`
+    const ran = await withSpan(
+      tracer,
+      "db.migrate",
+      { "db.migration.version": file.version, "db.migration.name": file.name, "db.schema": schema },
+      () =>
+        sql.begin(async (tx) => {
+          await tx`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+          const [already] = await tx`
         SELECT 1 FROM ${tx(schema)}.${tx(MIGRATIONS_TABLE)} WHERE version = ${file.version}`;
-      if (already) return false;
-      await tx.unsafe(`SET LOCAL search_path TO ${searchPath}`);
-      await tx.unsafe(file.sql);
-      const durationMs = Math.round(performance.now() - started);
-      await tx`
+          if (already) return false;
+          await tx.unsafe(`SET LOCAL search_path TO ${searchPath}`);
+          await tx.unsafe(file.sql);
+          const durationMs = Math.round(performance.now() - started);
+          await tx`
         INSERT INTO ${tx(schema)}.${tx(MIGRATIONS_TABLE)} (version, name, checksum, duration_ms)
         VALUES (${file.version}, ${file.name}, ${file.checksum}, ${durationMs})`;
-      return true;
-    });
+          return true;
+        }),
+    );
     if (!ran) continue;
 
     const durationMs = Math.round(performance.now() - started);

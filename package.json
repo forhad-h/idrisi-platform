@@ -11,13 +11,14 @@
   },
   "scripts": {
     "dev": "pnpm -r --parallel --if-present dev",
-    "lint": "eslint . && prettier --check .",
+    "lint": "eslint . && prettier --check . && node scripts/check-telemetry-neutrality.mjs",
     "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck",
     "test": "vitest run",
     "e2e": "pnpm -r --if-present e2e",
     "format": "prettier --write .",
     "db:migrate": "pnpm -F @idrisi/db migrate",
-    "db:reset": "pnpm -F @idrisi/db reset"
+    "db:reset": "pnpm -F @idrisi/db reset",
+    "test:invariant": "node scripts/check-telemetry-neutrality.mjs --self-test && node scripts/check-telemetry-neutrality.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

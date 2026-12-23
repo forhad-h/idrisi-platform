@@ -72,3 +72,12 @@ OpenSky's documented shape (`src/opensky/__fixtures__`), never the live API.
 With `TEST_DATABASE_URL` set, a tick runs against a real database (idempotency,
 updates, the H3 index); with `TEST_REDIS_URL`, the BullMQ schedule runs for real.
 `OPENSKY_LIVE=1` adds one tick against the real OpenSky API.
+
+## Telemetry (Plan 06)
+
+Traces and metrics go over OTLP/HTTP to `OTEL_EXPORTER_OTLP_ENDPOINT` (the
+OpenTelemetry Collector) with `service.namespace=idrisi`; with no endpoint set,
+nothing is exported. The SDK starts first thing in `src/main.ts`
+(`bayt-al-hikma/telemetry-node`), and spans are added by hand with `withSpan`
+(no module patching, which bundling would break). See the roadmap's Plan 06 notes
+for the span and metric names.

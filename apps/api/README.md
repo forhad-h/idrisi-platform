@@ -76,3 +76,12 @@ const rows = await queryRows<EntityRow>(db, "SELECT * FROM entities WHERE source
 `int8` comes back as `bigint` (so `tracks.h3_cell` is exact), and errors on
 idle connections are logged instead of crashing the process. The schema is
 applied by `pnpm db:migrate` (`packages/db`).
+
+## Telemetry (Plan 06)
+
+Traces and metrics go over OTLP/HTTP to `OTEL_EXPORTER_OTLP_ENDPOINT` (the
+OpenTelemetry Collector) with `service.namespace=idrisi`; with no endpoint set,
+nothing is exported. The SDK starts first thing in `src/main.ts`
+(`bayt-al-hikma/telemetry-node`), and spans are added by hand with `withSpan`
+(no module patching, which bundling would break). See the roadmap's Plan 06 notes
+for the span and metric names.

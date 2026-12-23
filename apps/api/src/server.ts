@@ -5,6 +5,8 @@
  * tests run it with `inject()` against a throwaway schema or a stub.
  */
 import cors from "@fastify/cors";
+import { SpanKind, SpanStatusCode, type Span } from "@opentelemetry/api";
+import { getMeter, getTracer } from "bayt-al-hikma/telemetry";
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from "@trpc/server/adapters/fastify";
 import Fastify, { LogController, type FastifyInstance } from "fastify";
 
@@ -29,6 +31,17 @@ export interface ServerOptions {
 }
 
 export const SERVICE = "idrisi-api";
+
+// One SERVER span and one duration sample per request (Plan 06). No-ops
+// until main starts the SDK.
+const tracer = getTracer("@idrisi/api");
+// Looked up per use: meters have no proxy, so one made at import would stay a no-op.
+const requestDuration = () =>
+  getMeter("@idrisi/api").createHistogram("http.server.request.duration", {
+    description: "Duration of HTTP server requests",
+    unit: "s",
+  });
+const requestSpans = new WeakMap<object, Span>();
 
 async function pingDb(db: Queryable, timeoutMs: number): Promise<void> {
   let timer: NodeJS.Timeout | undefined;
@@ -61,7 +74,35 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     logController: new LogController({ disableRequestLogging: true }),
   });
 
+  app.addHook("onRequest", async (request) => {
+    const route = request.routeOptions.url ?? request.url.split("?")[0] ?? request.url;
+    requestSpans.set(
+      request,
+      tracer.startSpan(`${request.method} ${route}`, {
+        kind: SpanKind.SERVER,
+        attributes: {
+          "http.request.method": request.method,
+          "http.route": route,
+          "url.path": request.url.split("?")[0] ?? request.url,
+        },
+      }),
+    );
+  });
+
   app.addHook("onResponse", async (request, reply) => {
+    const route = request.routeOptions.url ?? "unknown";
+    const span = requestSpans.get(request);
+    if (span) {
+      span.setAttribute("http.response.status_code", reply.statusCode);
+      if (reply.statusCode >= 500) span.setStatus({ code: SpanStatusCode.ERROR });
+      span.end();
+      requestSpans.delete(request);
+    }
+    requestDuration().record(reply.elapsedTime / 1000, {
+      "http.request.method": request.method,
+      "http.route": route,
+      "http.response.status_code": reply.statusCode,
+    });
     const record = {
       method: request.method,
       url: request.url,

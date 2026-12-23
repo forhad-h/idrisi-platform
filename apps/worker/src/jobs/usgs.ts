@@ -15,7 +15,10 @@ import type { Logger, LogLevel, Sql } from "@idrisi/db";
 import { latLngToCellBigInt } from "bayt-al-hikma/h3";
 import type { Earthquake, FetchUsgsResult } from "bayt-al-hikma/usgs";
 
+import { withSpan } from "bayt-al-hikma/telemetry";
+
 import type { PublishPoints } from "../realtime/publish.js";
+import { recordsIngested, tracer } from "../telemetry/index.js";
 import { writeObservations, type Observation } from "../store/observations.js";
 
 export interface UsgsTickDeps {
@@ -73,7 +76,22 @@ export function toObservation(quake: Earthquake, resolution: number): Observatio
   };
 }
 
-export async function runUsgsTick(deps: UsgsTickDeps): Promise<UsgsTickSummary> {
+/** One poll inside a `usgs.fetch` span. */
+export function runUsgsTick(deps: UsgsTickDeps): Promise<UsgsTickSummary> {
+  return withSpan(tracer, "usgs.fetch", {}, async (span) => {
+    const summary = await poll(deps);
+    span.setAttributes({
+      "usgs.outcome": summary.outcome,
+      "http.response.status_code": summary.status,
+      "usgs.earthquakes": summary.earthquakes,
+      "usgs.tracks_inserted": summary.tracksInserted,
+    });
+    if (summary.tracksInserted > 0) recordsIngested.usgs.add(summary.tracksInserted);
+    return summary;
+  });
+}
+
+async function poll(deps: UsgsTickDeps): Promise<UsgsTickSummary> {
   const started = Date.now();
   const base = {
     status: 0,
