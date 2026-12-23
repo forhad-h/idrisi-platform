@@ -29,6 +29,7 @@ describe("mapConfigFromEnv", () => {
       maxAgeMs: 300_000,
       otlpEndpoint: "https://otel.example.test",
       otelServiceName: "idrisi-web-staging",
+      roleSwitcher: false,
     });
   });
 

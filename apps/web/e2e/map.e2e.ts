@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { EntitySummary } from "@idrisi/shared";
 
 import { CENTER_CALLSIGN, fleet, quakes, trpcBody } from "./fixtures";
 
@@ -12,7 +13,13 @@ async function mockApi(page: Page, count?: { entities: number; tracks: number })
       return;
     }
     if (count) count.entities += 1;
-    await route.fulfill({ contentType: "application/json", body: trpcBody(aircraft) });
+    // Like the API (Plan 16): the SECRET aircraft only for roles cleared to it.
+    const role = route.request().headers()["x-idrisi-role"] ?? "analyst";
+    const cleared = role === "operator" || role === "admin";
+    await route.fulfill({
+      contentType: "application/json",
+      body: trpcBody(cleared ? [...aircraft, secretAircraft(Date.now())] : aircraft),
+    });
   });
   await page.route("http://api.idrisi.test/trpc/tracks.recent**", async (route) => {
     if (count) count.tracks += 1;
@@ -24,6 +31,25 @@ async function mockApi(page: Page, count?: { entities: number; tracks: number })
     });
   }
   return aircraft;
+}
+
+function secretAircraft(nowMs: number): EntitySummary {
+  const first = fleet(nowMs)[0] as EntitySummary;
+  const id = "00000000-0000-4000-8000-999999999999";
+  return {
+    ...first,
+    id,
+    external_id: "s99999",
+    callsign: "SECRET1",
+    classification: "SECRET",
+    last_track: first.last_track
+      ? {
+          ...first.last_track,
+          entity_id: id,
+          geom: { type: "Point", coordinates: [-73.6, 40.9] },
+        }
+      : null,
+  };
 }
 
 const map = (page: Page) => page.getByTestId("map");
@@ -347,6 +373,24 @@ test.describe("with the basemap host blocked", () => {
     // The count is the same whichever way the points are drawn.
     await expect(map(page)).toHaveAttribute("data-earthquake-count", "2");
     await expect(page.locator("canvas").first()).toBeVisible();
+  });
+
+  test("view as (dev): an operator sees the SECRET aircraft an analyst doesn't", async ({
+    page,
+  }) => {
+    const aircraft = await mockApi(page);
+    await page.goto("/");
+    await expect(map(page)).toHaveAttribute("data-aircraft-count", String(aircraft.length));
+    const viewAs = page.getByRole("combobox", { name: "View as" });
+    await expect(viewAs).toHaveValue("analyst");
+    const asOperator = page.waitForRequest(
+      (req) =>
+        req.url().includes("/trpc/entities.list") && req.headers()["x-idrisi-role"] === "operator",
+    );
+    await viewAs.selectOption("operator");
+    await asOperator;
+    await expect(page.getByRole("combobox", { name: "View as" })).toHaveValue("operator");
+    await expect(map(page)).toHaveAttribute("data-aircraft-count", String(aircraft.length + 1));
   });
 
   test("says so when the API can't be reached", async ({ page }) => {

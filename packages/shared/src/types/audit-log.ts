@@ -15,6 +15,12 @@ export interface AuditLogRow {
   /** `hash` of the previous row; null only for the first row of the chain. */
   readonly prev_hash: string | null;
   readonly hash: string;
+  /** Chain order (migration 0006). */
+  readonly seq: string;
+  /** Who acted, and as which role (Plan 16; no users table yet). */
+  readonly actor: string | null;
+  readonly role: string | null;
+  readonly details: Record<string, unknown> | null;
 }
 
 export const AUDIT_LOG_COLUMNS = columnsOf<AuditLogRow>({
@@ -29,4 +35,8 @@ export const AUDIT_LOG_COLUMNS = columnsOf<AuditLogRow>({
   user_agent: true,
   prev_hash: true,
   hash: true,
+  seq: true,
+  actor: true,
+  role: true,
+  details: true,
 });

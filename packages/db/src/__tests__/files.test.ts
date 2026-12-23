@@ -27,6 +27,7 @@ describe("readMigrations", () => {
       "0003-classification-codes.sql",
       "0004-geofences.sql",
       "0005-rules.sql",
+      "0006-audit-append-only.sql",
     ]);
     expect(migrations[0]).toMatchObject({ version: "0001", name: "init" });
     expect(migrations[1]).toMatchObject({ version: "0002", name: "audit-log-hash-chain" });

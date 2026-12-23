@@ -10,7 +10,9 @@ import { getTracer, lazyHistogram } from "bayt-al-hikma/telemetry";
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from "@trpc/server/adapters/fastify";
 import Fastify, { LogController, type FastifyInstance } from "fastify";
 
+import { postgresAuditSink, type AuditSink } from "./audit/log.js";
 import type { Queryable } from "./db/client.js";
+import { viewerFromHeaders, type ViewerSettings } from "./security/roles.js";
 import { registerGateway } from "./realtime/gateway.js";
 import type { AlertHub, TrackHub } from "./realtime/hub.js";
 import { appRouter, type AppRouter } from "./routers/index.js";
@@ -20,6 +22,13 @@ export interface ServerOptions {
   /** Pino level, or false for no logs (tests). @default "info" */
   readonly logLevel?: "debug" | "info" | "warn" | "error" | false;
   readonly corsOrigins?: readonly string[];
+  /** Plan 16: who requests run as. @default analyst, no dev role switcher */
+  readonly viewers?: ViewerSettings;
+  /**
+   * Plan 16: where audit rows go. Default: `audit_log` through `db` when it
+   * is a pool (has `connect`), none for a stub.
+   */
+  readonly audit?: AuditSink | null;
   /** `/healthz` reports the database down after this long. @default 2000 */
   readonly healthTimeoutMs?: number;
   /** Plan 08: serve `GET /ws/tracks` from this hub. Absent: no live feed. */
@@ -138,11 +147,23 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     }
   });
 
+  const viewers = options.viewers ?? { defaultRole: "analyst", devRoleSwitcher: false };
+  const audit =
+    options.audit !== undefined
+      ? options.audit
+      : "connect" in options.db && typeof options.db.connect === "function"
+        ? postgresAuditSink(options.db as Pick<import("pg").Pool, "connect">)
+        : null;
+
   await app.register(fastifyTRPCPlugin, {
     prefix: "/trpc",
     trpcOptions: {
       router: appRouter,
-      createContext: () => ({ db: options.db }),
+      createContext: ({ req }) => ({
+        db: options.db,
+        viewer: viewerFromHeaders(req.headers, viewers),
+        ...(audit ? { audit } : {}),
+      }),
       onError({ error, path }) {
         if (error.code === "INTERNAL_SERVER_ERROR") {
           app.log.error({ path, detail: error.message }, "trpc error");

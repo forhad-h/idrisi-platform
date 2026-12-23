@@ -925,8 +925,29 @@ shapes, which is the production-safe pattern.
 
 ## Plan 16 — Defense Polish: Auth.js + Cerbos + audit + classification
 
-**Status:** Not started. Anchored to `README.md` §9 Phase 4 (full).
-**Largest single plan; consider splitting if it grows.**
+**Status:** Part 1 complete (audit log, roles, classification hiding, dev
+"view as"); part 2 open (sign-in and Cerbos). Anchored to `README.md` §9
+Phase 4 (full).
+
+Part 1, as built: migration 0006 adds `seq`, `actor`, `role` and `details` to
+`audit_log` and a trigger that refuses UPDATE, DELETE and TRUNCATE for every
+role. The API hashes each row with `bayt-al-hikma/audit` (0.9.0) under an
+advisory lock (`apps/api/src/audit/log.ts`). A tRPC middleware writes one row,
+with its outcome, for every mutation and for procedures marked audited
+(`entities.byId` as `view_entity`). `audit.recent` and `audit.verify` are for
+auditors and admins. Roles are in `apps/api/src/security/roles.ts`: analyst
+(cleared to CONFIDENTIAL), operator (SECRET), admin (TOP SECRET), auditor
+(UNCLASSIFIED, reads the log). `entities.list/byId` and `tracks.recent/range`
+return only what the viewer's clearance allows; a hidden entity is NOT_FOUND.
+Until sign-in, every request runs as `API_DEFAULT_ROLE`; with
+`API_DEV_ROLE_SWITCHER=true` the map's dev picker
+(`NEXT_PUBLIC_ENABLE_ROLE_SWITCHER`) sets it per request.
+
+Part 2, open: Auth.js sign-in (the magic link needs a mail server account),
+Cerbos policies in place of the in-code role table, filtering the live
+WebSocket feed and the geofence and alert lists by clearance (every current
+source is unclassified, so nothing leaks today), and recording IP and user
+agent.
 
 **Goal:** Roles, immutable audit log, field-level classification.
 
