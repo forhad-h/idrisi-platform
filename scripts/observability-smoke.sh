@@ -5,8 +5,9 @@
 #   1. The Collector is healthy and serves its own metrics on :8888.
 #   2. The browser path works: a CORS preflight from the map's origin passes,
 #      and a span posted like the map posts it is accepted.
-#   3. Traces from idrisi-api and idrisi-worker, the browser span, and app
-#      metrics are searchable in OpenObserve.
+#   3. Traces from idrisi-api and idrisi-worker, the browser span, app
+#      metrics, and Postgres and Redis container logs are searchable in
+#      OpenObserve.
 set -euo pipefail
 
 O2_URL=${OPENOBSERVE_URL:-http://localhost:${IDRISI_OPENOBSERVE_PORT:-5080}}
@@ -75,6 +76,8 @@ wait_for() {
 
 wait_for "idrisi-api traces" "SELECT service_name FROM \\\"default\\\" WHERE service_name = 'idrisi-api'" traces idrisi-api
 wait_for "idrisi-worker traces" "SELECT service_name FROM \\\"default\\\" WHERE service_name = 'idrisi-worker'" traces idrisi-worker
+wait_for "Postgres logs" "SELECT service_name FROM \\\"default\\\" WHERE service_name = 'idrisi-postgres'" logs idrisi-postgres
+wait_for "Redis logs" "SELECT service_name FROM \\\"default\\\" WHERE service_name = 'idrisi-redis'" logs idrisi-redis
 wait_for "browser page.load span" "SELECT operation_name FROM \\\"default\\\" WHERE service_name = 'idrisi-web'" traces page.load
 
 until curl -fsS -u "$O2_USER:$O2_PASSWORD" "$O2_URL/api/default/streams?type=metrics" 2>/dev/null |

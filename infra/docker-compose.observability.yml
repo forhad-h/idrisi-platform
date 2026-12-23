@@ -14,7 +14,29 @@ x-openobserve-login: &openobserve-login
   ZO_ROOT_USER_EMAIL: ${OPENOBSERVE_USER:-admin@idrisi.local}
   ZO_ROOT_USER_PASSWORD: ${OPENOBSERVE_PASSWORD:-Idrisi-dev-2026!}
 
+# Postgres and Redis keep logging as usual (`docker compose logs` still works
+# through Docker's dual logging) and also forward each line to the Collector.
+# fluentd-async lets them start before the Collector is up.
+x-forward-logs: &forward-logs
+  driver: fluentd
+
 services:
+  postgres:
+    logging:
+      <<: *forward-logs
+      options:
+        fluentd-address: 127.0.0.1:${IDRISI_FLUENT_PORT:-24224}
+        fluentd-async: "true"
+        tag: idrisi-postgres
+
+  redis:
+    logging:
+      <<: *forward-logs
+      options:
+        fluentd-address: 127.0.0.1:${IDRISI_FLUENT_PORT:-24224}
+        fluentd-async: "true"
+        tag: idrisi-redis
+
   openobserve:
     # Pinned; bump deliberately. Single node with local disk storage.
     image: openobserve/openobserve:v1.3.0
@@ -47,6 +69,7 @@ services:
       - "127.0.0.1:${IDRISI_OTLP_GRPC_PORT:-4317}:4317"
       - "127.0.0.1:${IDRISI_OTEL_METRICS_PORT:-8888}:8888"
       - "127.0.0.1:${IDRISI_OTEL_HEALTH_PORT:-13133}:13133"
+      - "127.0.0.1:${IDRISI_FLUENT_PORT:-24224}:24224"
     depends_on:
       - openobserve
     # The contrib image is distroless too, so readiness is checked from the

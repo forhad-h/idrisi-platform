@@ -25,6 +25,10 @@ receivers:
           allowed_origins: ["${env:WEB_ORIGIN}"]
       grpc:
         endpoint: 0.0.0.0:4317
+  # Container logs from Postgres and Redis: Docker's fluentd log driver
+  # (set in infra/docker-compose.observability.yml) forwards them here.
+  fluentforward:
+    endpoint: 0.0.0.0:24224
 
 processors:
   # Refuse data before the Collector runs out of memory, then batch.
@@ -34,6 +38,17 @@ processors:
     spike_limit_mib: 64
   batch:
     timeout: 2s
+  # Name forwarded container logs after their Docker tag (idrisi-postgres,
+  # idrisi-redis), so they sort by service like the apps' own telemetry.
+  transform/container-logs:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        conditions:
+          - attributes["fluent.tag"] != nil
+        statements:
+          - set(resource.attributes["service.name"], attributes["fluent.tag"])
+          - set(resource.attributes["service.namespace"], "idrisi")
 
 exporters:
   otlphttp/openobserve:
@@ -66,6 +81,6 @@ service:
       processors: [memory_limiter, batch]
       exporters: [otlphttp/openobserve]
     logs:
-      receivers: [otlp]
-      processors: [memory_limiter, batch]
+      receivers: [otlp, fluentforward]
+      processors: [memory_limiter, transform/container-logs, batch]
       exporters: [otlphttp/openobserve]
