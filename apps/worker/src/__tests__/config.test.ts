@@ -25,6 +25,11 @@ describe("configFromEnv", () => {
         timeoutMs: 15_000,
       },
       tracksStream: { name: "idrisi.tracks", maxLen: 100_000 },
+      usgs: {
+        enabled: true,
+        feedUrl: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson",
+        intervalMs: 300_000,
+      },
       alerts: {
         enabled: true,
         intervalMs: 5000,

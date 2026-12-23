@@ -269,3 +269,16 @@ body {
   background: #2563eb;
   color: #fff;
 }
+
+.layers {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0;
+}
+
+.layers label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}

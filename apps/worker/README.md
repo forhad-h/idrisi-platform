@@ -28,6 +28,14 @@ points inserted, the rows skipped and the duration.
   then. Anonymous access (400 credits a day) covers about 3 hours at 30s; an
   account's API client (4,000 a day) covers the whole day. See `.env.example`.
 
+## USGS earthquakes (Plan 10)
+
+- `USGS_FEED_URL` (default the M2.5+ past-week summary feed) every `USGS_INTERVAL_MS`
+  (5 minutes), with the last ETag. Parsing is `bayt-al-hikma/usgs`.
+- Each earthquake is an entity (`source='usgs'`, `entity_type='earthquake'`) with
+  one track point at its epicentre and origin time; a revision updates its metadata.
+  One log line per poll (`usgs fetch`). `USGS_ENABLED=false` turns it off.
+
 ## Live feed and alerts
 
 - Every stored track point is published to the Redis Stream `REDIS_TRACKS_STREAM`

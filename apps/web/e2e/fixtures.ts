@@ -60,3 +60,36 @@ export function fleet(nowMs: number): EntitySummary[] {
 
 /** tRPC's response body for a query. */
 export const trpcBody = (data: unknown) => JSON.stringify({ result: { data } });
+
+/** Two USGS earthquakes near the initial view, stored as the worker stores them. */
+export function quakes(nowMs: number): EntitySummary[] {
+  return [
+    ["q1", -73.7, 40.6, 2.8, 2 * 3_600_000],
+    ["q2", -74.2, 40.9, 4.1, 3 * 24 * 3_600_000],
+  ].map(([id, lon, lat, mag, ago]) => {
+    const ts = new Date(nowMs - (ago as number)).toISOString();
+    return {
+      id: `10000000-0000-4000-8000-00000000000${String(id).slice(1)}`,
+      external_id: String(id),
+      source: "usgs",
+      entity_type: "earthquake",
+      callsign: null,
+      name: null,
+      classification: "UNCLASSIFIED",
+      metadata: { magnitude: mag as number, depth_km: 8, place: "near New York", tsunami: false },
+      created_at: ts,
+      updated_at: ts,
+      last_track: {
+        entity_id: `10000000-0000-4000-8000-00000000000${String(id).slice(1)}`,
+        ts,
+        geom: { type: "Point", coordinates: [lon as number, lat as number] },
+        altitude_m: -8000,
+        velocity_mps: null,
+        heading_deg: null,
+        accuracy_m: null,
+        h3_cell: null,
+        source: "usgs",
+      },
+    };
+  });
+}

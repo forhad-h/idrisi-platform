@@ -8,6 +8,7 @@
 import { Redis } from "ioredis";
 
 import { OpenSkyClient, creditsPerRequest, openSkyBoxAreaSqDeg } from "bayt-al-hikma/opensky";
+import { fetchUsgsFeed } from "bayt-al-hikma/usgs";
 
 import { connect, createJsonLogger, redactUrl } from "@idrisi/db";
 
@@ -19,8 +20,11 @@ import {
   ALERTS_SCHEDULER_ID,
   OPENSKY_QUEUE,
   OPENSKY_SCHEDULER_ID,
+  USGS_QUEUE,
+  USGS_SCHEDULER_ID,
   startSchedule,
 } from "./queue.js";
+import { runUsgsTick } from "./jobs/usgs.js";
 import { runAlertEvaluation } from "./alerts/evaluate.js";
 import { createNotifier } from "./alerts/notify.js";
 import { createAlertPublisher } from "./alerts/publish.js";
@@ -88,6 +92,8 @@ async function main(): Promise<void> {
     opensky_interval_ms: opensky.intervalMs,
     h3_resolution: config.h3Resolution,
     tracks_stream: config.tracksStream.name,
+    usgs_enabled: config.usgs.enabled,
+    usgs_feed_url: config.usgs.feedUrl,
     alerts_enabled: config.alerts.enabled,
     alert_channels: config.alerts.channels,
   });
@@ -114,6 +120,26 @@ async function main(): Promise<void> {
         log,
         backoff: redisBackoff(redis),
         publish,
+      }),
+  });
+
+  const usgsEtag = { value: null as string | null };
+  const usgsSchedule = await startSchedule({
+    connection: redis,
+    queueName: USGS_QUEUE,
+    schedulerId: USGS_SCHEDULER_ID,
+    everyMs: config.usgs.intervalMs,
+    enabled: config.usgs.enabled,
+    log,
+    run: () =>
+      runUsgsTick({
+        fetchFeed: (etag) =>
+          fetchUsgsFeed(config.usgs.feedUrl, { etag, userAgent: "idrisi-worker" }),
+        sql,
+        resolution: config.h3Resolution,
+        log,
+        publish,
+        etag: usgsEtag,
       }),
   });
 
@@ -145,6 +171,7 @@ async function main(): Promise<void> {
     try {
       await schedule.close();
       await alertSchedule.close();
+      await usgsSchedule.close();
       await sql.end({ timeout: 5 });
       redis.disconnect();
       log({ level: "info", msg: "worker stopped" });

@@ -620,7 +620,25 @@ ingest subsystem is now provably general, not OpenSky-shaped.
 
 ## Plan 10 — NASA FIRMS + USGS pollers (fires + earthquakes)
 
-**Status:** Not started. Anchored to `README.md` §9 Phase 2.
+**Status:** USGS complete; FIRMS waits for a NASA FIRMS map key
+(`FIRMS_MAP_KEY`). Anchored to `README.md` §9 Phase 2. Notes on what was
+built:
+
+- The USGS parser and client are `bayt-al-hikma/usgs` (0.4.0), shared with
+  Nizam al-Mulk Plan 06. The worker polls `USGS_FEED_URL` (default M2.5+,
+  past week) every 5 minutes with the last ETag, so an unchanged feed costs
+  a 304.
+- Earthquakes are stored as entities (`source='usgs'`,
+  `entity_type='earthquake'`, the USGS event id as `external_id`) with one
+  track point at the epicentre and origin time, rather than in a new table:
+  they then work with geofences, alert rules (`entityType: "earthquake"`),
+  playback and the live stream with no extra code. A USGS revision updates
+  the entity's metadata (magnitude, depth, place, status). Depth is stored
+  as a negative altitude.
+- The map adds layer switches (aircraft, earthquakes) and draws the week's
+  earthquakes as rings sized by magnitude and coloured by age, with a
+  tooltip. Clustering at low zoom is not built yet; a week of M2.5+ is a few
+  hundred points.
 
 **Goal:** Two more sources, both poller-shaped (REST, fixed cadence).
 Completes the "4 simultaneous live layers" deliverable from §9 Phase 2.

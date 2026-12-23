@@ -118,6 +118,17 @@ jobs:
             ws.onopen = () => { console.log("live feed open"); clearTimeout(t); ws.close(); };
             ws.onerror = () => { console.error("live feed refused"); process.exit(1); };
           '
+      - name: Worker polls USGS earthquakes (Plan 10)
+        # The first poll runs when the worker starts. Any outcome passes; the line shows what USGS answered.
+        run: |
+          for i in $(seq 1 30); do
+            line=$(docker compose --project-name idrisi -f infra/docker-compose.yml -f apps/docker-compose.yml \
+              logs --no-color --no-log-prefix worker | grep '"msg":"usgs fetch"' | tail -1)
+            if [ -n "$line" ]; then echo "$line"; exit 0; fi
+            sleep 2
+          done
+          echo "no USGS poll logged within 60s" >&2
+          exit 1
       - name: Worker publishes stored points to the stream (Plan 08)
         # Informational: OpenSky may have rate-limited the runner, then nothing is stored.
         run: |
