@@ -35,6 +35,15 @@ export function GeofencePanel(props: GeofencePanelProps) {
             </span>
             <button
               type="button"
+              className={props.alerting.has(g.id) ? "alerting on" : "alerting"}
+              aria-pressed={props.alerting.has(g.id)}
+              title="Alert when an aircraft enters"
+              onClick={() => props.onToggleAlerting(g)}
+            >
+              {props.alerting.has(g.id) ? "Alerting" : "Alert on entry"}
+            </button>
+            <button
+              type="button"
               aria-label={`Delete ${g.name}`}
               onClick={() => props.onDelete(g.id)}
             >
