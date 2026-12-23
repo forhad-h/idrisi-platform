@@ -28,6 +28,22 @@ points inserted, the rows skipped and the duration.
   then. Anonymous access (400 credits a day) covers about 3 hours at 30s; an
   account's API client (4,000 a day) covers the whole day. See `.env.example`.
 
+## Live feed and alerts
+
+- Every stored track point is published to the Redis Stream `REDIS_TRACKS_STREAM`
+  as a position event v1 (Plan 08); the API pushes it to the map.
+- The alert evaluator (Plan 12) runs every `ALERT_EVAL_INTERVAL_MS` (5 s) on its
+  own BullMQ schedule: for each active rule, an entity whose newest point (at most
+  2 minutes old) is inside the rule's geofence, and was not before, gets an
+  `alerts` row. Containment is `bayt-al-hikma/geofence` over the stored H3
+  coverings; `rule_presence` remembers who is inside, so staying inside alerts
+  once and leaving then returning alerts again. A quiet entity keeps its presence
+  for an hour.
+- After the transaction commits, each alert goes to the rule's channels that
+  `NOTIFY_CHANNELS` enables (`log`, `webhook` to `NOTIFY_WEBHOOK_URL`) and to the
+  Redis Stream `REDIS_ALERTS_STREAM` for the map's toasts. A failed webhook is
+  logged; it never stops the evaluator.
+
 ## Code
 
 | Path | What it does |
@@ -36,6 +52,8 @@ points inserted, the rows skipped and the duration.
 | `src/opensky/client.ts` | HTTP client: anonymous or OAuth2, timeouts, rate-limit headers. |
 | `src/store/observations.ts` | Source-neutral writer: upserts `entities` on `(source, external_id)` and inserts `tracks` points, skipping any `(entity_id, ts)` already stored, in one transaction. Re-running a fetch adds nothing. |
 | `src/jobs/opensky.ts` | One tick: backoff check, fetch, parse, store, log. |
+| `src/realtime/publish.ts` | Publishes stored points to the tracks stream (position event v1). |
+| `src/alerts/evaluate.ts`, `notify.ts`, `publish.ts` | The alert evaluator, the notification adapters and the alerts stream. |
 | `src/queue.ts` | BullMQ queue, job scheduler and worker (concurrency 1). |
 | `src/main.ts` | Entry point; reads the environment (`src/config.ts`) and shuts down cleanly on SIGTERM. |
 

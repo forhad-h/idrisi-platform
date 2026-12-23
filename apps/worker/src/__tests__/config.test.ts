@@ -25,8 +25,31 @@ describe("configFromEnv", () => {
         timeoutMs: 15_000,
       },
       tracksStream: { name: "idrisi.tracks", maxLen: 100_000 },
+      alerts: {
+        enabled: true,
+        intervalMs: 5000,
+        channels: ["log"],
+        webhookUrl: null,
+        stream: "idrisi.alerts",
+      },
     });
     expect(config.opensky.credentials).toBeUndefined();
+  });
+
+  it("reads the alert settings and needs a URL for webhooks", () => {
+    expect(
+      configFromEnv({
+        NOTIFY_CHANNELS: "log, webhook",
+        NOTIFY_WEBHOOK_URL: "https://hooks.example.test/idrisi",
+        ALERT_EVAL_INTERVAL_MS: "10000",
+      }).alerts,
+    ).toMatchObject({
+      channels: ["log", "webhook"],
+      webhookUrl: "https://hooks.example.test/idrisi",
+      intervalMs: 10000,
+    });
+    expect(() => configFromEnv({ NOTIFY_CHANNELS: "webhook" })).toThrow(/NOTIFY_WEBHOOK_URL/);
+    expect(() => configFromEnv({ NOTIFY_CHANNELS: "pager" })).toThrow(/NOTIFY_CHANNELS/);
   });
 
   it("reads the realtime stream settings", () => {

@@ -16,7 +16,7 @@
  *
  * The state is a plain snapshot for React's `useSyncExternalStore`.
  */
-import type { EntitySummary, TrackPoint } from "@idrisi/shared";
+import type { AlertSummary, EntitySummary, TrackPoint } from "@idrisi/shared";
 
 import type { LiveSource } from "./live";
 import {
@@ -47,6 +47,8 @@ export interface FeedOptions {
   readonly overlapMs?: number;
   /** Pushes new points; absent, the feed polls every `pollMs`. */
   readonly live?: LiveSource;
+  /** Alerts that arrive on the live feed (Plan 12). */
+  readonly onAlert?: (alert: AlertSummary) => void;
   readonly now?: () => number;
 }
 
@@ -110,6 +112,7 @@ export class AircraftFeed {
       this.opts.live?.connect({
         onOpen: () => this.liveOpened(),
         onPoints: (points) => this.applyLive(points),
+        onAlert: (alert) => this.opts.onAlert?.(alert),
         onClose: () => this.liveClosed(),
       }) ?? null;
     void this.loop();

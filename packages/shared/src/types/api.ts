@@ -1,3 +1,4 @@
+import type { AlertSummary } from "./alert.js";
 import type { Classification, EntitySource, EntityType } from "./entity.js";
 import type { JsonObject, PointGeometry } from "./geo.js";
 
@@ -48,3 +49,12 @@ export interface LiveTracksMessage {
   readonly type: "tracks";
   readonly points: readonly TrackPoint[];
 }
+
+/** A new alert on the live feed (Plan 12): the map shows it as a toast. */
+export interface LiveAlertMessage {
+  readonly type: "alert";
+  readonly alert: AlertSummary;
+}
+
+/** Everything the live feed sends. */
+export type LiveMessage = LiveTracksMessage | LiveAlertMessage;

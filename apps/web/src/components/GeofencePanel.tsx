@@ -13,6 +13,9 @@ export interface GeofencePanelProps {
   onCancel(): void;
   onSave(name: string): void;
   onDelete(id: string): void;
+  /** Geofences with an active alert rule (Plan 12). */
+  readonly alerting: ReadonlySet<string>;
+  onToggleAlerting(geofence: GeofenceSummary): void;
 }
 
 /** Lists the geofences with their aircraft counts, and drives drawing a new one. */
@@ -30,6 +33,15 @@ export function GeofencePanel(props: GeofencePanelProps) {
             <span className="count" data-testid="geofence-inside">
               {props.inside.get(g.id) ?? 0} aircraft inside
             </span>
+            <button
+              type="button"
+              className={props.alerting.has(g.id) ? "alerting on" : "alerting"}
+              aria-pressed={props.alerting.has(g.id)}
+              title="Alert when an aircraft enters"
+              onClick={() => props.onToggleAlerting(g)}
+            >
+              {props.alerting.has(g.id) ? "Alerting" : "Alert on entry"}
+            </button>
             <button
               type="button"
               aria-label={`Delete ${g.name}`}

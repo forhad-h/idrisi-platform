@@ -29,7 +29,7 @@
     "@fastify/websocket": "^11.3.8",
     "@idrisi/shared": "workspace:*",
     "@trpc/server": "^11.37.2",
-    "bayt-al-hikma": "https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz",
+    "bayt-al-hikma": "https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.3.0/bayt-al-hikma-0.3.0.tgz",
     "fastify": "^5.12.10",
     "ioredis": "^6.2.0",
     "pg": "^8.23.1",

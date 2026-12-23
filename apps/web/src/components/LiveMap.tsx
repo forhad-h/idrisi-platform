@@ -20,15 +20,17 @@ import {
   setWorkerUrl,
   type StyleSpecification,
 } from "maplibre-gl";
-import type { GeofenceSummary } from "@idrisi/shared";
+import type { AlertSummary, GeofenceSummary, RuleSummary } from "@idrisi/shared";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { drawPosition, type Aircraft } from "../lib/aircraft";
 import type { MapConfig } from "../lib/config";
 import { AircraftFeed } from "../lib/feed";
+import { withNewAlert, withoutAlert, withoutToast, type AlertsState } from "../lib/alerts";
 import { countInside, polygonFromCorners } from "../lib/geofences";
 import { webSocketSource } from "../lib/live";
-import { feedApi, geofenceApi } from "../lib/trpc";
+import { alertsApi, feedApi, geofenceApi } from "../lib/trpc";
+import { AlertList, AlertToasts } from "./Alerts";
 import { GeofencePanel } from "./GeofencePanel";
 import { AIRCRAFT_ICON } from "./icon";
 
@@ -69,6 +71,14 @@ export default function LiveMap({ config }: { config: MapConfig }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const now = useNow(FRAME_MS);
 
+  // Alerts (Plan 12): new ones arrive on the live feed.
+  const [alertApi] = useState(() => alertsApi(config.apiUrl));
+  const [alerts, setAlerts] = useState<AlertsState>({ open: [], toasts: [] });
+  const [alertsExpanded, setAlertsExpanded] = useState(false);
+  const [rules, setRules] = useState<readonly RuleSummary[]>([]);
+  const onAlert = useRef<(alert: AlertSummary) => void>(() => {});
+  onAlert.current = (alert) => setAlerts((s) => withNewAlert(s, alert));
+
   const [feed] = useState(
     () =>
       new AircraftFeed({
@@ -76,6 +86,7 @@ export default function LiveMap({ config }: { config: MapConfig }) {
         pollMs: config.pollMs,
         maxAgeMs: config.maxAgeMs,
         ...(config.wsUrl ? { live: webSocketSource(config.wsUrl) } : {}),
+        onAlert: (alert) => onAlert.current(alert),
       }),
   );
   useEffect(() => {
@@ -104,6 +115,49 @@ export default function LiveMap({ config }: { config: MapConfig }) {
     void reloadGeofences();
   }, [reloadGeofences]);
   const inside = useMemo(() => countInside(geofences, state.aircraft), [geofences, state.aircraft]);
+
+  const reloadAlerts = useCallback(async () => {
+    try {
+      const [open, ruleList] = await Promise.all([alertApi.listOpen(), alertApi.listRules()]);
+      setAlerts((s) => ({ ...s, open }));
+      setRules(ruleList);
+    } catch {
+      // The status line already reports an unreachable API.
+    }
+  }, [alertApi]);
+  useEffect(() => {
+    void reloadAlerts();
+  }, [reloadAlerts]);
+  const acknowledge = async (id: string) => {
+    try {
+      await alertApi.acknowledge(id);
+      setAlerts((s) => withoutAlert(s, id));
+    } catch (error) {
+      setFenceError(`Can't acknowledge the alert: ${(error as Error).message}`);
+    }
+  };
+  const dismissToast = useCallback((id: string) => setAlerts((s) => withoutToast(s, id)), []);
+  const alerting = useMemo(
+    () => new Set(rules.filter((r) => r.active).map((r) => r.geofence_id)),
+    [rules],
+  );
+  const toggleAlerting = async (geofence: GeofenceSummary) => {
+    try {
+      const existing = rules.filter((r) => r.geofence_id === geofence.id);
+      if (existing.length > 0) {
+        for (const r of existing) await alertApi.deleteRule(r.id);
+      } else {
+        await alertApi.createRule({
+          name: `Aircraft entering ${geofence.name}`,
+          geofenceId: geofence.id,
+          entityType: "aircraft",
+        });
+      }
+      await reloadAlerts();
+    } catch (error) {
+      setFenceError(`Can't change the alert rule: ${(error as Error).message}`);
+    }
+  };
   const saveGeofence = async (name: string) => {
     try {
       await fences.create({ name, geom: polygonFromCorners(corners) });
@@ -118,6 +172,7 @@ export default function LiveMap({ config }: { config: MapConfig }) {
     try {
       await fences.remove(id);
       await reloadGeofences();
+      await reloadAlerts();
     } catch (error) {
       setFenceError(`Can't delete the geofence: ${(error as Error).message}`);
     }
@@ -246,6 +301,12 @@ export default function LiveMap({ config }: { config: MapConfig }) {
         >
           {statusText(state.status, state.mode, state.error, state.updatedAt, now)}
         </p>
+        <AlertList
+          open={alerts.open}
+          expanded={alertsExpanded}
+          onToggle={() => setAlertsExpanded((v) => !v)}
+          onAcknowledge={(id) => void acknowledge(id)}
+        />
         {offline && (
           <p className="status muted">Basemap unavailable, showing a plain background.</p>
         )}
@@ -280,6 +341,14 @@ export default function LiveMap({ config }: { config: MapConfig }) {
         }}
         onSave={(name) => void saveGeofence(name)}
         onDelete={(id) => void deleteGeofence(id)}
+        alerting={alerting}
+        onToggleAlerting={(g) => void toggleAlerting(g)}
+      />
+
+      <AlertToasts
+        toasts={alerts.toasts}
+        onAcknowledge={(id) => void acknowledge(id)}
+        onDismiss={dismissToast}
       />
 
       {selected && <Details aircraft={selected} nowMs={now} onClose={() => setSelectedId(null)} />}

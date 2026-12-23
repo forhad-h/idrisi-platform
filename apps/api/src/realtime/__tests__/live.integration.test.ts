@@ -13,8 +13,8 @@ import type { LiveTracksMessage } from "@idrisi/shared";
 
 import { buildServer } from "../../server.js";
 import { LIVE_TRACKS_PATH } from "../gateway.js";
-import { TrackHub } from "../hub.js";
-import { TrackStreamReader } from "../stream.js";
+import { AlertHub, TrackHub } from "../hub.js";
+import { AlertStreamReader, TrackStreamReader } from "../stream.js";
 
 const redisUrl = process.env["TEST_REDIS_URL"]?.trim() || undefined;
 const ORIGIN = "http://localhost:3000";
@@ -35,8 +35,10 @@ function event(entityId: string, sentAt: number): string {
 
 describe.skipIf(!redisUrl)("live tracks over WebSocket (real Redis)", { timeout: 60_000 }, () => {
   const stream = `test.tracks.${randomBytes(4).toString("hex")}`;
+  const alertsStream = `test.alerts.${randomBytes(4).toString("hex")}`;
   let writer: Redis;
   let reader: TrackStreamReader;
+  let alertReader: AlertStreamReader;
   let app: FastifyInstance;
   let wsUrl: string;
 
@@ -50,11 +52,19 @@ describe.skipIf(!redisUrl)("live tracks over WebSocket (real Redis)", { timeout:
       onPoints: (points) => hub.publish(points),
     });
     reader.start();
+    const alerts = new AlertHub();
+    alertReader = new AlertStreamReader({
+      redis: new Redis(redisUrl ?? ""),
+      stream: alertsStream,
+      blockMs: 1000,
+      onAlerts: (items) => alerts.publish(items),
+    });
+    alertReader.start();
     app = await buildServer({
       db: { query: async () => ({ rows: [] }) } as never,
       logLevel: false,
       corsOrigins: [ORIGIN],
-      realtime: { hub },
+      realtime: { hub, alerts },
     });
     await app.listen({ host: "127.0.0.1", port: 0 });
     const address = app.server.address();
@@ -64,8 +74,9 @@ describe.skipIf(!redisUrl)("live tracks over WebSocket (real Redis)", { timeout:
 
   afterAll(async () => {
     await reader?.stop();
+    await alertReader?.stop();
     await app?.close();
-    await writer?.del(stream);
+    await writer?.del(stream, alertsStream);
     writer?.disconnect();
   });
 
@@ -96,6 +107,37 @@ describe.skipIf(!redisUrl)("live tracks over WebSocket (real Redis)", { timeout:
         geom: { type: "Point", coordinates: [-73.78, 40.64] },
         source: "opensky",
       });
+    } finally {
+      ws.close();
+    }
+  });
+
+  it("pushes a new alert as an alert message", async () => {
+    const ws = await open();
+    try {
+      const got = new Promise<{ type: string; alert: { message: string } }>((resolve) =>
+        ws.addEventListener("message", (m) => resolve(JSON.parse(String(m.data))), { once: true }),
+      );
+      await new Promise((r) => setTimeout(r, 200));
+      await writer.xadd(
+        alertsStream,
+        "*",
+        "alert",
+        JSON.stringify({
+          id: crypto.randomUUID(),
+          rule_id: null,
+          entity_id: null,
+          geofence_id: null,
+          severity: "warning",
+          message: "DAL1234 entered JFK",
+          context: null,
+          triggered_at: new Date().toISOString(),
+          acknowledged_at: null,
+        }),
+      );
+      const message = await got;
+      expect(message.type).toBe("alert");
+      expect(message.alert.message).toBe("DAL1234 entered JFK");
     } finally {
       ws.close();
     }

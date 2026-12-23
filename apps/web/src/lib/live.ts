@@ -3,7 +3,7 @@
  * `/ws/tracks` that reconnects by itself, waiting 1 s, 2 s, 4 s … up to
  * 15 s between tries.
  */
-import type { LiveTracksMessage, TrackPoint } from "@idrisi/shared";
+import type { AlertSummary, LiveMessage, TrackPoint } from "@idrisi/shared";
 
 /** The API's live feed path (`apps/api/src/realtime/gateway.ts`). */
 const LIVE_TRACKS_PATH = "/ws/tracks";
@@ -11,6 +11,8 @@ const LIVE_TRACKS_PATH = "/ws/tracks";
 export interface LiveHandlers {
   onOpen(): void;
   onPoints(points: readonly TrackPoint[]): void;
+  /** A new alert (Plan 12). */
+  onAlert?(alert: AlertSummary): void;
   onClose(): void;
 }
 
@@ -42,14 +44,16 @@ export function webSocketSource(wsUrl: string): LiveSource {
           handlers.onOpen();
         };
         ws.onmessage = (event) => {
-          let message: LiveTracksMessage;
+          let message: LiveMessage;
           try {
-            message = JSON.parse(String(event.data)) as LiveTracksMessage;
+            message = JSON.parse(String(event.data)) as LiveMessage;
           } catch {
             return;
           }
           if (message.type === "tracks" && Array.isArray(message.points)) {
             handlers.onPoints(message.points);
+          } else if (message.type === "alert" && message.alert) {
+            handlers.onAlert?.(message.alert);
           }
         };
         ws.onclose = () => {

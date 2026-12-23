@@ -23,7 +23,7 @@ import {
   updateGeofence,
 } from "../db/geofences.js";
 import { listEntities } from "../db/queries.js";
-import { GeofenceIndex } from "../geo/geofence-index.js";
+import { GeofenceIndex } from "bayt-al-hikma/geofence";
 import { publicProcedure, router } from "../trpc.js";
 
 const MINUTE_MS = 60_000;
