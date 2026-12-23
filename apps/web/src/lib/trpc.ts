@@ -5,6 +5,7 @@ import { createTRPCClient, httpLink } from "@trpc/client";
 import type { FeedApi } from "./feed";
 import type { AlertsApi } from "./alerts";
 import type { GeofenceApi } from "./geofences";
+import type { PlaybackApi } from "./playback";
 
 export function createApiClient(apiUrl: string) {
   return createTRPCClient<AppRouter>({ links: [httpLink({ url: `${apiUrl}/trpc` })] });
@@ -38,5 +39,14 @@ export function alertsApi(apiUrl: string): AlertsApi {
     listRules: () => client.rules.list.query(),
     createRule: (input) => client.rules.create.mutate(input),
     deleteRule: (id) => client.rules.delete.mutate({ id }),
+  };
+}
+
+/** Historical playback (Plan 13). */
+export function playbackApi(apiUrl: string): PlaybackApi {
+  const client = createApiClient(apiUrl);
+  return {
+    range: (input) => client.tracks.range.query(input),
+    listEntities: (input) => client.entities.list.query(input),
   };
 }

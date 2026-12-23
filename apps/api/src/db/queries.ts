@@ -167,3 +167,41 @@ export async function recentTracks(
   );
   return rows.map(toTrackPoint);
 }
+
+export interface TrackRangeOptions {
+  readonly from: Date;
+  readonly to: Date;
+  readonly entityId?: string;
+  /** Keyset paging: points strictly after this `(ts, entity_id)`. */
+  readonly after?: { readonly ts: Date; readonly entityId: string };
+  readonly limit: number;
+}
+
+/**
+ * Track points with `from <= ts <= to`, oldest first, for playback (Plan 13).
+ * Pages by `(ts, entity_id)`: pass the last point back as `after`.
+ */
+export async function rangeTracks(
+  db: Queryable,
+  options: TrackRangeOptions,
+): Promise<TrackPoint[]> {
+  const rows = await queryRows<TrackSqlRow>(
+    db,
+    `SELECT ${TRACK_SELECT}
+     FROM tracks t
+     WHERE t.ts >= $1 AND t.ts <= $2
+       AND ($3::uuid IS NULL OR t.entity_id = $3)
+       AND ($4::timestamptz IS NULL OR (t.ts, t.entity_id) > ($4::timestamptz, $5::uuid))
+     ORDER BY t.ts ASC, t.entity_id
+     LIMIT $6`,
+    [
+      options.from,
+      options.to,
+      options.entityId ?? null,
+      options.after?.ts ?? null,
+      options.after?.entityId ?? null,
+      options.limit,
+    ],
+  );
+  return rows.map(toTrackPoint);
+}

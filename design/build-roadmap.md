@@ -758,8 +758,21 @@ just data — the threshold from "dashboard" to "ops tool."
 
 ## Plan 13 — Historical playback + dead reckoning
 
-**Status:** Not started. Anchored to `README.md` §9 Phase 3
-("Historical playback timeline"; "Dead reckoning interpolation").
+**Status:** Complete. Anchored to `README.md` §9 Phase 3
+("Historical playback timeline"; "Dead reckoning interpolation"). Notes on
+what was built:
+
+- The API's playback query lives on the tracks router:
+  `tracks.range({fromMs, toMs, entityId?, after?, limit})`, windows of at
+  most 24 h, paged by `(ts, entity_id)` (no separate `playback.ts`).
+- Interpolation is `bayt-al-hikma/geo` `interpolate` (great circle); the
+  heading turns the short way round, altitude and speed are linear
+  (`apps/web/src/lib/playback.ts`). An aircraft shows from its first report
+  until 60 s after its last.
+- Web: *Playback* opens the last 1 h, 6 h or 24 h (loaded in pages of
+  10,000 points, up to 300,000), with a scrubber, play/pause and 1×, 4×,
+  16×, 60×. At 16× a 24 h window plays in 90 minutes. Geofence counts follow
+  the played-back positions.
 
 **Goal:** Scrub through the last 24h. Interpolate between sparse
 updates (ships report every few seconds; aircraft every 30s+).

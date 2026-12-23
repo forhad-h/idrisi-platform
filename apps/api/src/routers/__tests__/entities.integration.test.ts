@@ -177,4 +177,33 @@ describe.skipIf(!url)("entities + tracks API (throwaway schema)", { timeout: 60_
     const page2 = await call<TrackPoint[]>("tracks.recent", { sinceMs: lastTs });
     expect(page2.data.map((p) => p.entity_id)).toEqual([ids["4b1805"]]);
   });
+  it("tracks.range returns a window oldest first and pages by (ts, entity)", async () => {
+    const window = { fromMs: now - 100_000, toMs: now };
+    const all = await call<TrackPoint[]>("tracks.range", window);
+    expect(all.status).toBe(200);
+    expect(all.data.map((p) => p.entity_id)).toEqual([ids["a4b2c1"], ids["a4b2c1"], ids["4b1805"]]);
+
+    const first = await call<TrackPoint[]>("tracks.range", { ...window, limit: 2 });
+    const last = first.data.at(-1) as TrackPoint;
+    const next = await call<TrackPoint[]>("tracks.range", {
+      ...window,
+      limit: 2,
+      after: { ts: last.ts, entityId: last.entity_id },
+    });
+    expect([...first.data, ...next.data]).toEqual(all.data);
+
+    const one = await call<TrackPoint[]>("tracks.range", {
+      fromMs: now - 4 * 3600_000,
+      toMs: now,
+      entityId: ids["c0ffee"],
+    });
+    expect(one.data).toHaveLength(1);
+  });
+
+  it("tracks.range refuses a window over a day or backwards", async () => {
+    expect((await call("tracks.range", { fromMs: now - 25 * 3600_000, toMs: now })).status).toBe(
+      400,
+    );
+    expect((await call("tracks.range", { fromMs: now, toMs: now - 1 })).status).toBe(400);
+  });
 });

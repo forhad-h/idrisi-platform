@@ -28,6 +28,11 @@ aircraft enters it. New alerts appear as toasts at the top (they hide after 10 s
 stay in the list); the status panel shows the open alert count, which opens the list.
 *Acknowledge* closes an alert.
 
+**Playback (Plan 13):** *Playback* replaces the live aircraft with the last 1 h, 6 h or
+24 h of stored tracks. Drag the time slider, or play at 1×, 4×, 16× or 60×; positions
+between reports are interpolated along the great circle. *Back to live* returns to the
+live map.
+
 `GET /api/healthz` answers 200 while the web app runs.
 
 ## Settings
