@@ -13,6 +13,9 @@ export interface GeofencePanelProps {
   onCancel(): void;
   onSave(name: string): void;
   onDelete(id: string): void;
+  /** Geofences with an active alert rule (Plan 12). */
+  readonly alerting: ReadonlySet<string>;
+  onToggleAlerting(geofence: GeofenceSummary): void;
 }
 
 /** Lists the geofences with their aircraft counts, and drives drawing a new one. */

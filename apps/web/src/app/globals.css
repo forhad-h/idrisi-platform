@@ -166,3 +166,71 @@ body {
 .map.drawing {
   cursor: crosshair;
 }
+
+.geofences li {
+  flex-wrap: wrap;
+}
+
+.geofences .alerting.on {
+  background: #b45309;
+  color: #fff;
+}
+
+.alert-count {
+  margin: 4px 0;
+}
+
+.alert-count.active {
+  background: #b91c1c;
+  color: #fff;
+}
+
+.alert-list ul {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.alert-list li {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  margin: 3px 0;
+}
+
+.toasts {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(420px, 90vw);
+}
+
+.toast {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgb(14 23 38 / 94%);
+  border-left: 4px solid #f59e0b;
+  font-size: 13px;
+}
+
+.toast.critical {
+  border-left-color: #ef4444;
+}
+
+.toast.info {
+  border-left-color: #38bdf8;
+}
+
+.toast .message {
+  flex: 1;
+}

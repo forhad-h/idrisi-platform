@@ -1,6 +1,7 @@
 /**
  * `GET /ws/tracks`: a plain WebSocket that pushes new track points to the
- * map (Plan 08). Messages are `LiveTracksMessage` JSON; clients send nothing.
+ * map (Plan 08) and new alerts (Plan 12). Messages are `LiveMessage` JSON;
+ * clients send nothing.
  *
  * - Origin: when CORS origins are configured, a browser connection from any
  *   other origin is refused (browsers don't apply CORS to WebSockets).
@@ -13,15 +14,17 @@
 import websocket from "@fastify/websocket";
 import type { FastifyInstance } from "fastify";
 
-import type { LiveTracksMessage } from "@idrisi/shared";
+import type { LiveAlertMessage, LiveTracksMessage } from "@idrisi/shared";
 
 /** Where the feed is served; the web app's `lib/live.ts` uses the same path. */
 export const LIVE_TRACKS_PATH = "/ws/tracks";
 
-import type { TrackHub } from "./hub.js";
+import type { AlertHub, TrackHub } from "./hub.js";
 
 export interface GatewayOptions {
   readonly hub: TrackHub;
+  /** Plan 12: new alerts, sent as `LiveAlertMessage`s. */
+  readonly alerts?: AlertHub;
   readonly allowedOrigins?: readonly string[];
   /** @default 30000 */
   readonly heartbeatMs?: number;
@@ -56,20 +59,25 @@ export async function registerGateway(app: FastifyInstance, opts: GatewayOptions
       socket.ping();
     }, heartbeatMs);
 
-    const unsubscribe = opts.hub.subscribe((points) => {
+    const send = (message: LiveTracksMessage | LiveAlertMessage) => {
       if (socket.readyState !== socket.OPEN) return;
       if (socket.bufferedAmount > maxBuffered) {
         socket.close(1013, "client too slow");
         return;
       }
-      const message: LiveTracksMessage = { type: "tracks", points };
       socket.send(JSON.stringify(message));
-    });
+    };
+    const unsubscribeTracks = opts.hub.subscribe((points) => send({ type: "tracks", points }));
+    const unsubscribeAlerts =
+      opts.alerts?.subscribe((alerts) => {
+        for (const alert of alerts) send({ type: "alert", alert });
+      }) ?? (() => {});
 
     request.log.info({ clients: opts.hub.size }, "live tracks: client connected");
     socket.on("close", () => {
       clearInterval(heartbeat);
-      unsubscribe();
+      unsubscribeTracks();
+      unsubscribeAlerts();
       request.log.info({ clients: opts.hub.size }, "live tracks: client disconnected");
     });
   });

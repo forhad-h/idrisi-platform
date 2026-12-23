@@ -661,11 +661,10 @@ was built:
   `bayt-al-hikma` `h3.polygonCovering` at the finest resolution up to 7
   that stays under 10,000 cells (chosen from the polygon's area, so a
   continent never computes millions of cells), recomputed on every write.
-- `apps/api/src/geo/geofence-index.ts` is the evaluator: H3 prefilter, then
-  `geo.pointInPolygon`. It has no al-Idrisi dependencies; the reuse guide
-  wants it in bayt-al-hikma for Ibn Majid and Nizam al-Mulk, so it is ready
-  to move there. 1,000 entities × 100 geofences: well under 100 ms in the
-  unit test.
+- The evaluator (H3 prefilter, then `geo.pointInPolygon`) was built here and
+  moved to bayt-al-hikma 0.3.0 as `bayt-al-hikma/geofence`, so Ibn Majid and
+  Nizam al-Mulk reuse it. 1,000 entities × 100 geofences: well under 100 ms
+  in its unit test.
 - API: `geofences.list/byId/create/update/delete`, `geofences.inside`
   (database-side: H3 prefilter when the covering is at resolution 7, then
   PostGIS `ST_Covers`) and `geofences.occupancy` (every active geofence, in
@@ -708,8 +707,24 @@ with a benchmark, not a one-off script.
 
 ## Plan 12 — Alert rules engine + notification dispatch
 
-**Status:** Not started. Anchored to `README.md` §9 Phase 3
-("Alert rules engine"; "Alert notifications").
+**Status:** Complete. Anchored to `README.md` §9 Phase 3
+("Alert rules engine"; "Alert notifications"). Notes on what was built:
+
+- Migration `0005-rules.sql`: `rules` (geofence, optional entity type,
+  `enter` trigger, severity, channels, active) and `rule_presence` (who is
+  inside each rule's geofence). `alerts.rule_id` now references `rules`;
+  deleting a rule or geofence keeps its alerts as history.
+- The evaluator (`apps/worker/src/alerts/evaluate.ts`) runs every 5 s on its
+  own BullMQ schedule and uses `bayt-al-hikma/geofence` 0.3.0 over the
+  stored coverings. Enter fires once; leaving and returning fires again; a
+  quiet entity keeps its presence for an hour, so a gap in coverage does
+  not re-alert.
+- The dispatcher lives in the worker (`src/alerts/notify.ts`, next to the
+  evaluator) rather than in `apps/api`: `log` and `webhook`; email later.
+  Notifications go out after the transaction commits.
+- Toasts come over the Plan 08 WebSocket (`{"type":"alert"}` messages from
+  the `idrisi.alerts` stream). The map adds an *Alert on entry* switch per
+  geofence, the open alert count and the list, and *Acknowledge*.
 
 **Goal:** When entity X enters geofence Y, an alert row is created and a
 notification fires.

@@ -21,9 +21,12 @@ database client from Plan 03; the live feed (`/ws/tracks`) from Plan 08. Copy `.
 | `GET /trpc/tracks.recent` | Track points newer than `sinceMs` (epoch ms, default 5 minutes ago), oldest first. Optional `entityId`; without it, all entities over at most the last day. `limit` defaults to 1000, at most 10000. |
 | `GET /trpc/geofences.list` | Geofences (`{"activeOnly":true}` for active only), oldest first. |
 | `POST /trpc/geofences.create` | `{"name","geom":<GeoJSON Polygon>,"description"?,"classification"?,"active"?}`. Rings must be closed with 3+ corners; a self-crossing polygon is a 400. The H3 covering is computed on save. |
-| `POST /trpc/geofences.update` / `geofences.delete` | Change any field by `id` / delete (409 while alerts refer to it: deactivate instead). |
+| `POST /trpc/geofences.update` / `geofences.delete` | Change any field by `id` / delete (its rules go too; its alerts stay as history). |
 | `GET /trpc/geofences.inside?input={"id":"<uuid>"}` | Entities whose newest point (default: at most 10 minutes old, `seenWithinMs`) is inside, by PostGIS. |
 | `GET /trpc/geofences.occupancy` | Every active geofence with the ids of the entities inside, from the in-memory H3 index. |
+| `GET /trpc/rules.list`, `POST /trpc/rules.create` / `update` / `delete` | Alert rules (Plan 12): `{"name","geofenceId","entityType"?,"severity"?,"channels"?,"active"?}`. A rule fires when an entity (of `entityType`, or any) enters its geofence; the worker evaluates every 5 s. |
+| `GET /trpc/alerts.list` | Alerts, newest first (`{"unacknowledgedOnly":true}`, `limit`). |
+| `GET /trpc/alerts.unacknowledgedCount`, `POST /trpc/alerts.acknowledge` | Open alert count; acknowledge one by `id` (again: unchanged). |
 
 Input is tRPC's GET form, URL-encoded JSON:
 
@@ -41,7 +44,9 @@ On the wire, timestamps are ISO strings, `h3_cell` is the H3 index as hex, and
 point to the Redis Stream `REDIS_TRACKS_STREAM` (default `idrisi.tracks`, capped at
 `REDIS_TRACKS_MAXLEN` entries) as a position event v1 from `bayt-al-hikma/contracts`;
 each API replica tails the stream itself (`XREAD BLOCK`) and pushes
-`{"type":"tracks","points":[TrackPoint, …]}` to its clients. Clients send nothing.
+`{"type":"tracks","points":[TrackPoint, …]}` to its clients. New alerts (Plan 12)
+come the same way from `REDIS_ALERTS_STREAM` (default `idrisi.alerts`) as
+`{"type":"alert","alert":AlertSummary}`. Clients send nothing.
 
 - The feed starts at the stream's end; a client catches up with `tracks.recent` on connect.
 - With `CORS_ORIGIN` set, a browser from another origin is refused (close code 1008).

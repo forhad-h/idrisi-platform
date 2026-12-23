@@ -23,6 +23,11 @@ pnpm -F @idrisi/web dev        # the map on http://localhost:3000
 add corners, name it and save. Saved geofences are drawn in amber, each with the
 number of aircraft on the map inside it; × deletes one.
 
+**Alerts (Plan 12):** *Alert on entry* on a geofence adds a rule that fires when an
+aircraft enters it. New alerts appear as toasts at the top (they hide after 10 s and
+stay in the list); the status panel shows the open alert count, which opens the list.
+*Acknowledge* closes an alert.
+
 `GET /api/healthz` answers 200 while the web app runs.
 
 ## Settings

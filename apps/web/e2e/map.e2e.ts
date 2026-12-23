@@ -13,9 +13,11 @@ async function mockApi(page: Page, count?: { entities: number; tracks: number })
     if (count) count.tracks += 1;
     await route.fulfill({ contentType: "application/json", body: trpcBody([]) });
   });
-  await page.route("http://api.idrisi.test/trpc/geofences.list**", async (route) => {
-    await route.fulfill({ contentType: "application/json", body: trpcBody([]) });
-  });
+  for (const path of ["geofences.list", "rules.list", "alerts.list"]) {
+    await page.route(`http://api.idrisi.test/trpc/${path}**`, async (route) => {
+      await route.fulfill({ contentType: "application/json", body: trpcBody([]) });
+    });
+  }
   return aircraft;
 }
 
@@ -166,6 +168,104 @@ test.describe("with the basemap host blocked", () => {
     const inside = Number((await row.getByTestId("geofence-inside").textContent())?.split(" ")[0]);
     expect(inside).toBeGreaterThan(10);
     expect(inside).toBeLessThan(aircraft.length);
+  });
+
+  test("alert rule on a geofence: an entry shows a toast that can be acknowledged", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    const geofence = {
+      id: "11111111-1111-4111-8111-111111111111",
+      name: "JFK",
+      description: null,
+      geom: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [-73.83, 40.62],
+            [-73.74, 40.62],
+            [-73.74, 40.67],
+            [-73.83, 40.67],
+            [-73.83, 40.62],
+          ],
+        ],
+      },
+      classification: "UNCLASSIFIED",
+      active: true,
+      created_at: null,
+      updated_at: null,
+      h3_resolution: 7,
+      h3_cell_count: 40,
+    };
+    let rules: unknown[] = [];
+    const acked: string[] = [];
+    await page.route("http://api.idrisi.test/trpc/geofences.list**", (route) =>
+      route.fulfill({ contentType: "application/json", body: trpcBody([geofence]) }),
+    );
+    await page.route("http://api.idrisi.test/trpc/rules.list**", (route) =>
+      route.fulfill({ contentType: "application/json", body: trpcBody(rules) }),
+    );
+    await page.route("http://api.idrisi.test/trpc/rules.create**", async (route) => {
+      const input = route.request().postDataJSON() as { name: string; geofenceId: string };
+      const rule = {
+        id: "22222222-2222-4222-8222-222222222222",
+        name: input.name,
+        geofence_id: input.geofenceId,
+        entity_type: "aircraft",
+        trigger: "enter",
+        severity: "warning",
+        channels: ["log"],
+        active: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      rules = [rule];
+      await route.fulfill({ contentType: "application/json", body: trpcBody(rule) });
+    });
+    await page.route("http://api.idrisi.test/trpc/alerts.acknowledge**", async (route) => {
+      const { id } = route.request().postDataJSON() as { id: string };
+      acked.push(id);
+      await route.fulfill({
+        contentType: "application/json",
+        body: trpcBody({ id, acknowledged_at: new Date().toISOString() }),
+      });
+    });
+    let send: ((message: string) => void) | null = null;
+    await page.routeWebSocket("ws://api.idrisi.test/ws/tracks", (ws) => {
+      send = (message) => ws.send(message);
+    });
+
+    await page.goto("/");
+    await expect(page.getByTestId("status")).toHaveAttribute("data-mode", "live");
+    const row = page.getByTestId("geofence");
+    await expect(row).toContainText("JFK");
+    await row.getByRole("button", { name: "Alert on entry" }).click();
+    await expect(row.getByRole("button", { name: "Alerting" })).toBeVisible();
+
+    if (!send) throw new Error("live feed not connected");
+    (send as (message: string) => void)(
+      JSON.stringify({
+        type: "alert",
+        alert: {
+          id: "33333333-3333-4333-8333-333333333333",
+          rule_id: "22222222-2222-4222-8222-222222222222",
+          entity_id: null,
+          geofence_id: geofence.id,
+          severity: "warning",
+          message: "DAL1234 entered JFK",
+          context: null,
+          triggered_at: new Date().toISOString(),
+          acknowledged_at: null,
+        },
+      }),
+    );
+    const toast = page.getByTestId("alert-toast");
+    await expect(toast).toContainText("DAL1234 entered JFK");
+    await expect(page.getByTestId("alert-count")).toHaveText("1 open alert");
+    await toast.getByRole("button", { name: "Acknowledge" }).click();
+    await expect(toast).toBeHidden();
+    await expect(page.getByTestId("alert-count")).toHaveText("0 open alerts");
+    expect(acked).toEqual(["33333333-3333-4333-8333-333333333333"]);
   });
 
   test("says so when the API can't be reached", async ({ page }) => {

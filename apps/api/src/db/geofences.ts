@@ -1,6 +1,6 @@
 /**
  * Geofence storage and the queries behind `geofences.*` (Plan 11). Every
- * write recomputes the H3 covering (`geo/geofence-index.ts`), so the
+ * write recomputes the H3 covering (`bayt-al-hikma/geofence`), so the
  * prefilter always matches the polygon.
  */
 import { normalizeClassification } from "bayt-al-hikma/classification";
@@ -8,7 +8,7 @@ import type { GeoJsonPolygon } from "bayt-al-hikma/geo";
 import { bigIntToCell, cellToBigInt } from "bayt-al-hikma/h3";
 import type { EntitySummary, GeofenceSummary, PolygonGeometry } from "@idrisi/shared";
 
-import { coveringFor, type IndexedGeofence } from "../geo/geofence-index.js";
+import { coveringFor, type IndexedGeofence } from "bayt-al-hikma/geofence";
 import { queryRows, type Queryable } from "./client.js";
 import { ENTITY_SELECT, toEntitySummary, type EntitySqlRow } from "./queries.js";
 

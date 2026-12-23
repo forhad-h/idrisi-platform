@@ -16,6 +16,8 @@ import type { Logger } from "@idrisi/db";
 export const QUEUE_PREFIX = "idrisi";
 export const OPENSKY_QUEUE = "opensky";
 export const OPENSKY_SCHEDULER_ID = "opensky-fetch";
+export const ALERTS_QUEUE = "alerts";
+export const ALERTS_SCHEDULER_ID = "alert-evaluate";
 
 export interface ScheduleOptions<Result> {
   readonly connection: Redis;

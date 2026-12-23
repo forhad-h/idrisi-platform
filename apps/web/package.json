@@ -19,7 +19,7 @@
     "@deck.gl/layers": "~9.4.2",
     "@deck.gl/mapbox": "~9.4.2",
     "@trpc/client": "^11.37.2",
-    "bayt-al-hikma": "https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz",
+    "bayt-al-hikma": "https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.3.0/bayt-al-hikma-0.3.0.tgz",
     "maplibre-gl": "^6.23.0",
     "next": "^16.5.3",
     "react": "^19.3.1",

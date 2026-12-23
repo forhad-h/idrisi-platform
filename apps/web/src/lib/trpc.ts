@@ -3,6 +3,7 @@ import type { AppRouter } from "@idrisi/api/router";
 import { createTRPCClient, httpLink } from "@trpc/client";
 
 import type { FeedApi } from "./feed";
+import type { AlertsApi } from "./alerts";
 import type { GeofenceApi } from "./geofences";
 
 export function createApiClient(apiUrl: string) {
@@ -25,5 +26,17 @@ export function geofenceApi(apiUrl: string): GeofenceApi {
     list: () => client.geofences.list.query({ activeOnly: true }),
     create: (input) => client.geofences.create.mutate(input),
     remove: (id) => client.geofences.delete.mutate({ id }),
+  };
+}
+
+/** Alerts and rules (Plan 12). */
+export function alertsApi(apiUrl: string): AlertsApi {
+  const client = createApiClient(apiUrl);
+  return {
+    listOpen: () => client.alerts.list.query({ unacknowledgedOnly: true, limit: 200 }),
+    acknowledge: (id) => client.alerts.acknowledge.mutate({ id }),
+    listRules: () => client.rules.list.query(),
+    createRule: (input) => client.rules.create.mutate(input),
+    deleteRule: (id) => client.rules.delete.mutate({ id }),
   };
 }

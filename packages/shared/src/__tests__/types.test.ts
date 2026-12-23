@@ -4,7 +4,7 @@ import { TABLE_COLUMNS, type TrackRow } from "../index.js";
 import { columnsOf } from "../types/columns.js";
 
 describe("TABLE_COLUMNS", () => {
-  it("covers the six core tables of README §8", () => {
+  it("covers README §8's six core tables, then the later ones", () => {
     expect(Object.keys(TABLE_COLUMNS)).toEqual([
       "entities",
       "tracks",
@@ -12,6 +12,8 @@ describe("TABLE_COLUMNS", () => {
       "alerts",
       "news_events",
       "audit_log",
+      "rules",
+      "rule_presence",
     ]);
   });
 

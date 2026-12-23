@@ -20,7 +20,7 @@
   "dependencies": {
     "@idrisi/db": "workspace:*",
     "@idrisi/shared": "workspace:*",
-    "bayt-al-hikma": "https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.1.0/bayt-al-hikma-0.1.0.tgz",
+    "bayt-al-hikma": "https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.3.0/bayt-al-hikma-0.3.0.tgz",
     "bullmq": "^6.7.16",
     "ioredis": "^6.2.0",
     "postgres": "^4.3.0"

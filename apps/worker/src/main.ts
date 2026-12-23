@@ -14,7 +14,16 @@ import { connect, createJsonLogger, redactUrl } from "@idrisi/db";
 import { ConfigError, configFromEnv } from "./config.js";
 import { runOpenSkyTick, type BackoffStore } from "./jobs/opensky.js";
 import { createPublisher } from "./realtime/publish.js";
-import { OPENSKY_QUEUE, OPENSKY_SCHEDULER_ID, startSchedule } from "./queue.js";
+import {
+  ALERTS_QUEUE,
+  ALERTS_SCHEDULER_ID,
+  OPENSKY_QUEUE,
+  OPENSKY_SCHEDULER_ID,
+  startSchedule,
+} from "./queue.js";
+import { runAlertEvaluation } from "./alerts/evaluate.js";
+import { createNotifier } from "./alerts/notify.js";
+import { createAlertPublisher } from "./alerts/publish.js";
 
 const SERVICE = "idrisi-worker";
 const BACKOFF_KEY = "idrisi:opensky:backoff-until";
@@ -79,6 +88,8 @@ async function main(): Promise<void> {
     opensky_interval_ms: opensky.intervalMs,
     h3_resolution: config.h3Resolution,
     tracks_stream: config.tracksStream.name,
+    alerts_enabled: config.alerts.enabled,
+    alert_channels: config.alerts.channels,
   });
 
   const publish = createPublisher({
@@ -106,6 +117,26 @@ async function main(): Promise<void> {
       }),
   });
 
+  const alertSchedule = await startSchedule({
+    connection: redis,
+    queueName: ALERTS_QUEUE,
+    schedulerId: ALERTS_SCHEDULER_ID,
+    everyMs: config.alerts.intervalMs,
+    enabled: config.alerts.enabled,
+    log,
+    run: () =>
+      runAlertEvaluation({
+        sql,
+        log,
+        notify: createNotifier({
+          enabled: config.alerts.channels,
+          webhookUrl: config.alerts.webhookUrl,
+          log,
+        }),
+        publish: createAlertPublisher({ redis, stream: config.alerts.stream, maxLen: 10_000 }),
+      }),
+  });
+
   let stopping = false;
   const stop = async (signal: string) => {
     if (stopping) return;
@@ -113,6 +144,7 @@ async function main(): Promise<void> {
     log({ level: "info", msg: "worker stopping", signal });
     try {
       await schedule.close();
+      await alertSchedule.close();
       await sql.end({ timeout: 5 });
       redis.disconnect();
       log({ level: "info", msg: "worker stopped" });

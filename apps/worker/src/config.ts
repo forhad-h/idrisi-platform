@@ -4,9 +4,12 @@
  * message that names it, instead of a fetcher misbehaving later.
  */
 import { DEV_DATABASE_URL, isLogLevel, type LogLevel } from "@idrisi/db";
+import type { NotifyChannel } from "@idrisi/shared";
 import { parseBBox, toOpenSkyBox, type OpenSkyBox } from "bayt-al-hikma/geo";
 import { DEFAULT_RESOLUTION, MAX_RESOLUTION } from "bayt-al-hikma/h3";
 import { OPENSKY_API_URL, OPENSKY_TOKEN_URL, type OpenSkyCredentials } from "bayt-al-hikma/opensky";
+
+import { parseChannels } from "./alerts/notify.js";
 
 /** Thrown when a setting in the environment is missing or invalid. */
 export class ConfigError extends Error {
@@ -40,6 +43,14 @@ export interface WorkerConfig {
   readonly opensky: OpenSkyConfig;
   /** Plan 08: the Redis Stream every new track point is published to. */
   readonly tracksStream: { readonly name: string; readonly maxLen: number };
+  /** Plan 12: the alert evaluator and where alerts go. */
+  readonly alerts: {
+    readonly enabled: boolean;
+    readonly intervalMs: number;
+    readonly channels: readonly NotifyChannel[];
+    readonly webhookUrl: string | null;
+    readonly stream: string;
+  };
 }
 
 /** New York City, matching `.env.example` and README §9 Phase 1. */
@@ -48,6 +59,8 @@ export const DEFAULT_OPENSKY_INTERVAL_MS = 30_000;
 /** Plan 08's stream, shared with the API (`REDIS_TRACKS_STREAM`). */
 export const DEFAULT_TRACKS_STREAM = "idrisi.tracks";
 export const DEFAULT_TRACKS_MAXLEN = 100_000;
+export const DEFAULT_ALERT_EVAL_INTERVAL_MS = 5_000;
+export const DEFAULT_ALERTS_STREAM = "idrisi.alerts";
 export const DEFAULT_OPENSKY_API_URL = OPENSKY_API_URL;
 export const DEFAULT_OPENSKY_TOKEN_URL = OPENSKY_TOKEN_URL;
 /** OpenSky's anonymous data refreshes every 10 s; polling faster only spends quota. */
@@ -137,6 +150,18 @@ export function configFromEnv(env: Env = process.env): WorkerConfig {
   }
 
   const creds = credentials(env);
+  let channels: NotifyChannel[];
+  try {
+    channels = parseChannels(read(env, "NOTIFY_CHANNELS"));
+  } catch (error) {
+    throw new ConfigError(`NOTIFY_CHANNELS: ${(error as Error).message}`);
+  }
+  const webhookRaw = read(env, "NOTIFY_WEBHOOK_URL");
+  const webhookUrl =
+    webhookRaw === undefined ? null : httpUrl(env, "NOTIFY_WEBHOOK_URL", webhookRaw);
+  if (channels.includes("webhook") && webhookUrl === null) {
+    throw new ConfigError("NOTIFY_CHANNELS includes webhook: set NOTIFY_WEBHOOK_URL");
+  }
   return {
     logLevel,
     databaseUrl,
@@ -146,6 +171,19 @@ export function configFromEnv(env: Env = process.env): WorkerConfig {
     tracksStream: {
       name: read(env, "REDIS_TRACKS_STREAM") ?? DEFAULT_TRACKS_STREAM,
       maxLen: integer(env, "REDIS_TRACKS_MAXLEN", DEFAULT_TRACKS_MAXLEN, 1000, 10_000_000),
+    },
+    alerts: {
+      enabled: boolean(env, "ALERTS_ENABLED", true),
+      intervalMs: integer(
+        env,
+        "ALERT_EVAL_INTERVAL_MS",
+        DEFAULT_ALERT_EVAL_INTERVAL_MS,
+        1000,
+        3_600_000,
+      ),
+      channels,
+      webhookUrl,
+      stream: read(env, "REDIS_ALERTS_STREAM") ?? DEFAULT_ALERTS_STREAM,
     },
     opensky: {
       enabled: boolean(env, "OPENSKY_ENABLED", true),

@@ -59,6 +59,8 @@ describe.skipIf(!url)("migrate (throwaway schema)", { timeout: 60_000 }, () => {
         "entities",
         "geofences",
         "news_events",
+        "rule_presence",
+        "rules",
         MIGRATIONS_TABLE,
         "tracks",
       ].sort(),

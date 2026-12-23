@@ -29,3 +29,16 @@ export const ALERT_COLUMNS = columnsOf<AlertRow>({
   acknowledged_at: true,
   acknowledged_by: true,
 });
+
+/** An alert on the wire (`alerts.*` and the live feed): ISO times, names joined in. */
+export interface AlertSummary {
+  readonly id: string;
+  readonly rule_id: string | null;
+  readonly entity_id: string | null;
+  readonly geofence_id: string | null;
+  readonly severity: AlertSeverity;
+  readonly message: string;
+  readonly context: JsonObject | null;
+  readonly triggered_at: string;
+  readonly acknowledged_at: string | null;
+}

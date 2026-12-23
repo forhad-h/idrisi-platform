@@ -18,7 +18,12 @@ export interface ApiConfig {
   readonly corsOrigins: readonly string[];
   readonly db: DbConfig;
   /** Plan 08: the live feed tails this Redis Stream. Null `redisUrl`: no live feed. */
-  readonly realtime: { readonly redisUrl: string | null; readonly stream: string };
+  readonly realtime: {
+    readonly redisUrl: string | null;
+    readonly stream: string;
+    /** Plan 12: the worker's alerts stream. */
+    readonly alertsStream: string;
+  };
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -50,6 +55,10 @@ export function apiConfigFromEnv(env: Env = process.env): ApiConfig {
     logLevel: logLevel as ApiLogLevel,
     corsOrigins,
     db: dbConfigFromEnv(env as NodeJS.ProcessEnv),
-    realtime: { redisUrl, stream: env["REDIS_TRACKS_STREAM"]?.trim() || "idrisi.tracks" },
+    realtime: {
+      redisUrl,
+      stream: env["REDIS_TRACKS_STREAM"]?.trim() || "idrisi.tracks",
+      alertsStream: env["REDIS_ALERTS_STREAM"]?.trim() || "idrisi.alerts",
+    },
   };
 }

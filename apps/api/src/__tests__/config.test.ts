@@ -12,7 +12,7 @@ describe("apiConfigFromEnv", () => {
       logLevel: "info",
       corsOrigins: [],
       db: { connectionString: DATABASE_URL, max: 10 },
-      realtime: { redisUrl: null, stream: "idrisi.tracks" },
+      realtime: { redisUrl: null, stream: "idrisi.tracks", alertsStream: "idrisi.alerts" },
     });
   });
 
@@ -20,7 +20,7 @@ describe("apiConfigFromEnv", () => {
     expect(
       apiConfigFromEnv({ DATABASE_URL, REDIS_URL: "redis://r:6379", REDIS_TRACKS_STREAM: "t" })
         .realtime,
-    ).toEqual({ redisUrl: "redis://r:6379", stream: "t" });
+    ).toEqual({ redisUrl: "redis://r:6379", stream: "t", alertsStream: "idrisi.alerts" });
   });
 
   it("reads host, port, log level and CORS origins", () => {
