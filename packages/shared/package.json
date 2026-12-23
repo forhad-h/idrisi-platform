@@ -15,7 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "bayt-al-hikma": "https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.6.0/bayt-al-hikma-0.6.0.tgz"
+    "bayt-al-hikma": "https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.9.0/bayt-al-hikma-0.9.0.tgz"
   },
   "devDependencies": {
     "@types/node": "catalog:",

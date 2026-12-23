@@ -42,6 +42,7 @@ export default defineConfig({
       NEXT_PUBLIC_API_URL: "http://api.idrisi.test",
       NEXT_PUBLIC_MAP_CENTER: "-73.95,40.7",
       NEXT_PUBLIC_MAP_ZOOM: "9",
+      NEXT_PUBLIC_ENABLE_ROLE_SWITCHER: "true",
     },
   },
 });

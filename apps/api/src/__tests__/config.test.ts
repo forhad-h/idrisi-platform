@@ -11,9 +11,23 @@ describe("apiConfigFromEnv", () => {
       port: 4000,
       logLevel: "info",
       corsOrigins: [],
+      viewers: { defaultRole: "analyst", devRoleSwitcher: false },
       db: { connectionString: DATABASE_URL, max: 10 },
       realtime: { redisUrl: null, stream: "idrisi.tracks", alertsStream: "idrisi.alerts" },
     });
+  });
+
+  it("reads the default role and the dev role switcher (Plan 16)", () => {
+    expect(
+      apiConfigFromEnv({
+        DATABASE_URL,
+        API_DEFAULT_ROLE: "Operator",
+        API_DEV_ROLE_SWITCHER: "true",
+      }).viewers,
+    ).toEqual({ defaultRole: "operator", devRoleSwitcher: true });
+    expect(() => apiConfigFromEnv({ DATABASE_URL, API_DEFAULT_ROLE: "root" })).toThrow(
+      /API_DEFAULT_ROLE/,
+    );
   });
 
   it("reads the live feed's Redis and stream", () => {

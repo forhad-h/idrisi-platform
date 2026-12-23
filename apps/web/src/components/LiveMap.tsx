@@ -34,6 +34,7 @@ import {
   type DensityMode,
 } from "../lib/density";
 import { AircraftFeed } from "../lib/feed";
+import { VIEW_AS_ROLES, getViewAs, isViewAsRole, setViewAs } from "../lib/viewAs";
 import { withNewAlert, withoutAlert, withoutToast, type AlertsState } from "../lib/alerts";
 import {
   QUAKE_REFRESH_MS,
@@ -456,6 +457,7 @@ export default function LiveMap({ config }: { config: MapConfig }) {
 
       <section className="panel hud" aria-label="Map status">
         <h1>al-Idrisi · Live map</h1>
+        {config.roleSwitcher && <ViewAs />}
         <p data-testid="aircraft-count">{count} aircraft on the map</p>
         <div className="layers" role="group" aria-label="Layers">
           <label>
@@ -659,5 +661,30 @@ function ModeSelect({
         </option>
       ))}
     </select>
+  );
+}
+
+/** Dev-only role picker (Plan 16): reloads so every layer refetches as that role. */
+function ViewAs() {
+  const [role] = useState(() => getViewAs() ?? "analyst");
+  return (
+    <label className="view-as">
+      View as (dev)
+      <select
+        aria-label="View as"
+        value={role}
+        onChange={(e) => {
+          if (!isViewAsRole(e.target.value)) return;
+          setViewAs(e.target.value);
+          window.location.reload();
+        }}
+      >
+        {VIEW_AS_ROLES.map((r) => (
+          <option key={r} value={r}>
+            {r}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

@@ -2,6 +2,7 @@
  * The API's settings, read once from the environment at startup (every
  * variable is in `.env.example`).
  */
+import { ROLES, isRole, type ViewerSettings } from "./security/roles.js";
 import { dbConfigFromEnv, type DbConfig } from "./db/client.js";
 
 export class ApiConfigError extends Error {
@@ -16,6 +17,8 @@ export interface ApiConfig {
   readonly logLevel: ApiLogLevel;
   /** Origins allowed by CORS (`CORS_ORIGIN`, comma-separated). Empty: CORS off. */
   readonly corsOrigins: readonly string[];
+  /** Plan 16: `API_DEFAULT_ROLE` (analyst) and `API_DEV_ROLE_SWITCHER` (false). */
+  readonly viewers: ViewerSettings;
   readonly db: DbConfig;
   /** Plan 08: the live feed tails this Redis Stream. Null `redisUrl`: no live feed. */
   readonly realtime: {
@@ -45,6 +48,13 @@ export function apiConfigFromEnv(env: Env = process.env): ApiConfig {
     .split(",")
     .map((origin) => origin.trim())
     .filter((origin) => origin !== "");
+  const defaultRole = env["API_DEFAULT_ROLE"]?.trim().toLowerCase() || "analyst";
+  if (!isRole(defaultRole)) {
+    throw new ApiConfigError(
+      `API_DEFAULT_ROLE must be one of ${ROLES.join(", ")}, got ${JSON.stringify(defaultRole)}`,
+    );
+  }
+  const devRoleSwitcher = env["API_DEV_ROLE_SWITCHER"]?.trim().toLowerCase() === "true";
   const redisUrl = env["REDIS_URL"]?.trim() || null;
   if (redisUrl !== null && !/^rediss?:\/\//.test(redisUrl)) {
     throw new ApiConfigError("REDIS_URL must start with redis:// or rediss://");
@@ -54,6 +64,7 @@ export function apiConfigFromEnv(env: Env = process.env): ApiConfig {
     port,
     logLevel: logLevel as ApiLogLevel,
     corsOrigins,
+    viewers: { defaultRole, devRoleSwitcher },
     db: dbConfigFromEnv(env as NodeJS.ProcessEnv),
     realtime: {
       redisUrl,

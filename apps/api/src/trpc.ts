@@ -1,14 +1,75 @@
 /** The tRPC instance and the context every procedure receives. */
-import { initTRPC } from "@trpc/server";
+import { TRPCError, initTRPC } from "@trpc/server";
 
+import type { AuditOutcome, AuditSink } from "./audit/log.js";
 import type { Queryable } from "./db/client.js";
+import { viewerFor, type Role, type Viewer } from "./security/roles.js";
 
 export interface Context {
   /** The Postgres pool (or a client inside a transaction). */
   readonly db: Queryable;
+  /** Who is asking, as which role (Plan 16). */
+  readonly viewer: Viewer;
+  /** Appends to the audit log; absent in unit tests with a stub database. */
+  readonly audit?: AuditSink;
 }
 
-const t = initTRPC.context<Context>().create();
+/** Per-procedure settings. */
+export interface Meta {
+  /**
+   * Plan 16: write an audit row for this procedure. Mutations are audited
+   * whether or not they say so (action = the procedure path).
+   */
+  readonly audit?: { readonly action: string; readonly resourceType?: string };
+}
+
+/** A context for scripts and tests: the default role, no audit sink. */
+export function plainContext(db: Queryable, role: Role = "analyst"): Context {
+  return { db, viewer: viewerFor(role) };
+}
+
+const t = initTRPC.context<Context>().meta<Meta>().create();
+
+function outcomeOf(error: unknown): AuditOutcome {
+  return error instanceof TRPCError && (error.code === "FORBIDDEN" || error.code === "NOT_FOUND")
+    ? "denied"
+    : "error";
+}
+
+function resourceIdOf(input: unknown): string | null {
+  if (input && typeof input === "object" && "id" in input) {
+    const id = (input as { id: unknown }).id;
+    return typeof id === "string" ? id : null;
+  }
+  return null;
+}
+
+/** Writes one audit row per audited call, with its outcome. */
+const audited = t.middleware(async ({ ctx, meta, type, path, getRawInput, next }) => {
+  const spec = meta?.audit ?? (type === "mutation" ? { action: path } : undefined);
+  if (!spec || !ctx.audit) return next();
+  const result = await next();
+  const input = await getRawInput().catch(() => undefined);
+  await ctx.audit({
+    actor: ctx.viewer.actor,
+    role: ctx.viewer.role,
+    action: spec.action,
+    resourceType: spec.resourceType ?? null,
+    resourceId: resourceIdOf(input),
+    outcome: result.ok ? "ok" : outcomeOf(result.error),
+  });
+  return result;
+});
 
 export const router = t.router;
-export const publicProcedure = t.procedure;
+export const publicProcedure = t.procedure.use(audited);
+
+/** Only the listed roles may call it; everyone else gets FORBIDDEN (and an audit row). */
+export function roleProcedure(roles: readonly Role[]) {
+  return publicProcedure.use(({ ctx, next }) => {
+    if (!roles.includes(ctx.viewer.role)) {
+      throw new TRPCError({ code: "FORBIDDEN", message: `Needs role: ${roles.join(" or ")}` });
+    }
+    return next();
+  });
+}

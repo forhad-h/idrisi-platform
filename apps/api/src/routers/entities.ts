@@ -58,6 +58,7 @@ export const recentInput = z
 export const entitiesRouter = router({
   list: publicProcedure.input(listInput).query(({ ctx, input }) =>
     listEntities(ctx.db, {
+      readable: ctx.viewer.readable,
       ...(input?.source ? { source: input.source } : {}),
       ...(input?.entityType ? { entityType: input.entityType } : {}),
       ...(input?.seenWithinMs ? { seenWithinMs: input.seenWithinMs } : {}),
@@ -65,11 +66,15 @@ export const entitiesRouter = router({
     }),
   ),
 
-  byId: publicProcedure.input(z.object({ id: z.uuid() }).strict()).query(async ({ ctx, input }) => {
-    const entity = await getEntity(ctx.db, input.id);
-    if (!entity) throw new TRPCError({ code: "NOT_FOUND", message: `No entity ${input.id}` });
-    return entity;
-  }),
+  /** Audited (Plan 16). An entity above the viewer's clearance is NOT_FOUND, not FORBIDDEN. */
+  byId: publicProcedure
+    .meta({ audit: { action: "view_entity", resourceType: "entity" } })
+    .input(z.object({ id: z.uuid() }).strict())
+    .query(async ({ ctx, input }) => {
+      const entity = await getEntity(ctx.db, input.id, { readable: ctx.viewer.readable });
+      if (!entity) throw new TRPCError({ code: "NOT_FOUND", message: `No entity ${input.id}` });
+      return entity;
+    }),
 });
 
 /** Playback windows are at most a day (Plan 13). */
@@ -99,6 +104,7 @@ export const tracksRouter = router({
    */
   range: publicProcedure.input(rangeInput).query(({ ctx, input }) =>
     rangeTracks(ctx.db, {
+      readable: ctx.viewer.readable,
       from: new Date(input.fromMs),
       to: new Date(input.toMs),
       ...(input.entityId ? { entityId: input.entityId } : {}),
@@ -115,6 +121,7 @@ export const tracksRouter = router({
     // Without an entity the scan spans every aircraft: keep it to a day.
     if (!input?.entityId) sinceMs = Math.max(sinceMs, now - TRACKS_MAX_WINDOW_ALL_MS);
     return recentTracks(ctx.db, {
+      readable: ctx.viewer.readable,
       ...(input?.entityId ? { entityId: input.entityId } : {}),
       since: new Date(sinceMs),
       limit: input?.limit ?? TRACKS_DEFAULT_LIMIT,

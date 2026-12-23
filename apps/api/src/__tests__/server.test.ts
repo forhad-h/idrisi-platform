@@ -23,6 +23,9 @@ function stubDb(rows: unknown[] = [], fail?: Error) {
 
 const ENTITY_ID = "0b6a3c84-8f5e-4e0c-9a59-2f3b1d0e6c11";
 
+// Plan 16: the default viewer is an analyst, who reads up to CONFIDENTIAL.
+const ANALYST = ["UNCLASSIFIED", "CUI", "CONFIDENTIAL"];
+
 describe("GET /healthz", () => {
   it("answers 200 when the database answers", async () => {
     const app = await buildServer({ db: stubDb([{ "?column?": 1 }]).db, logLevel: false });
@@ -59,7 +62,7 @@ describe("tRPC procedures (input handling)", () => {
     const res = await app.inject({ method: "GET", url: "/trpc/entities.list" });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ result: { data: [] } });
-    expect(calls[0]?.values).toEqual([null, null, null, 1000]);
+    expect(calls[0]?.values).toEqual([null, null, null, 1000, ANALYST]);
     await app.close();
   });
 
@@ -71,7 +74,7 @@ describe("tRPC procedures (input handling)", () => {
     );
     const res = await app.inject({ method: "GET", url: `/trpc/entities.list?input=${input}` });
     expect(res.statusCode).toBe(200);
-    expect(calls[0]?.values).toEqual(["opensky", "aircraft", 60000, 5]);
+    expect(calls[0]?.values).toEqual(["opensky", "aircraft", 60000, 5, ANALYST]);
     await app.close();
   });
 
@@ -115,7 +118,7 @@ describe("tRPC procedures (input handling)", () => {
     expect(res.statusCode).toBe(200);
     const since = calls[0]?.values[0] as Date;
     expect(Date.now() - since.getTime()).toBeLessThanOrEqual(24 * 3600_000 + 1000);
-    expect(calls[0]?.values.slice(1)).toEqual([null, 1000]);
+    expect(calls[0]?.values.slice(1)).toEqual([null, 1000, ANALYST]);
     await app.close();
   });
 
@@ -126,7 +129,7 @@ describe("tRPC procedures (input handling)", () => {
       JSON.stringify({ entityId: ENTITY_ID, sinceMs: 0, limit: 10 }),
     );
     await app.inject({ method: "GET", url: `/trpc/tracks.recent?input=${input}` });
-    expect(calls[0]?.values).toEqual([new Date(0), ENTITY_ID, 10]);
+    expect(calls[0]?.values).toEqual([new Date(0), ENTITY_ID, 10, ANALYST]);
     await app.close();
   });
 

@@ -51,6 +51,7 @@ async function main(): Promise<void> {
     db,
     logLevel: config.logLevel,
     corsOrigins: config.corsOrigins,
+    viewers: config.viewers,
     ...(config.realtime.redisUrl ? { realtime: { hub, alerts } } : {}),
   });
 

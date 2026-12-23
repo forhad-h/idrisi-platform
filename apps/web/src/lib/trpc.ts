@@ -6,9 +6,12 @@ import type { FeedApi } from "./feed";
 import type { AlertsApi } from "./alerts";
 import type { GeofenceApi } from "./geofences";
 import type { PlaybackApi } from "./playback";
+import { viewAsHeaders } from "./viewAs";
 
 export function createApiClient(apiUrl: string) {
-  return createTRPCClient<AppRouter>({ links: [httpLink({ url: `${apiUrl}/trpc` })] });
+  return createTRPCClient<AppRouter>({
+    links: [httpLink({ url: `${apiUrl}/trpc`, headers: viewAsHeaders })],
+  });
 }
 
 /** The two queries the map's feed needs. */

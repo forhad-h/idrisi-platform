@@ -28,6 +28,8 @@ export interface MapConfig {
    */
   readonly otlpEndpoint: string | null;
   readonly otelServiceName: string;
+  /** Plan 16: show the dev-only "view as" role picker (`NEXT_PUBLIC_ENABLE_ROLE_SWITCHER`). */
+  readonly roleSwitcher: boolean;
 }
 
 export const DEFAULT_MAP_CONFIG: MapConfig = {
@@ -42,6 +44,7 @@ export const DEFAULT_MAP_CONFIG: MapConfig = {
   maxAgeMs: 10 * 60_000,
   otlpEndpoint: null,
   otelServiceName: "idrisi-web",
+  roleSwitcher: false,
 };
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -91,5 +94,6 @@ export function mapConfigFromEnv(env: Env): MapConfig {
     maxAgeMs: positive(env["MAP_MAX_AGE_SECONDS"], d.maxAgeMs / 1000) * 1000,
     otlpEndpoint: otlpEndpoint(env["NEXT_PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT"]),
     otelServiceName: env["NEXT_PUBLIC_OTEL_SERVICE_NAME"]?.trim() || d.otelServiceName,
+    roleSwitcher: env["NEXT_PUBLIC_ENABLE_ROLE_SWITCHER"]?.trim().toLowerCase() === "true",
   };
 }
