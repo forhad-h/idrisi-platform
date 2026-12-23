@@ -19,17 +19,14 @@ import type { LiveAlertMessage, LiveTracksMessage } from "@idrisi/shared";
 /** Where the feed is served; the web app's `lib/live.ts` uses the same path. */
 export const LIVE_TRACKS_PATH = "/ws/tracks";
 
-import { getMeter } from "bayt-al-hikma/telemetry";
+import { lazyUpDownCounter } from "bayt-al-hikma/telemetry";
 
 import type { AlertHub, TrackHub } from "./hub.js";
 
-// Looked up per use: meters have no proxy, so one made at import would stay a no-op.
-const liveClients = {
-  add: (n: number) =>
-    getMeter("@idrisi/api")
-      .createUpDownCounter("live.clients", { description: "Open live-feed WebSockets" })
-      .add(n),
-};
+// Lazy: made on first use, so it records once the SDK runs.
+const liveClients = lazyUpDownCounter("@idrisi/api", "live.clients", {
+  description: "Open live-feed WebSockets",
+});
 
 export interface GatewayOptions {
   readonly hub: TrackHub;

@@ -9,10 +9,14 @@ COMPOSE_FILES := $(wildcard infra/docker-compose.yml apps/docker-compose.yml)
 COMPOSE := docker compose --project-name idrisi $(foreach f,$(COMPOSE_FILES),-f $(f))
 # The data plane alone (Plan 02): Postgres + PostGIS + TimescaleDB, and Redis.
 INFRA := docker compose --project-name idrisi -f infra/docker-compose.yml
+# Everything above plus the telemetry stack (Plan 07): OTel Collector and
+# OpenObserve, with the apps exporting to the Collector.
+OBS := $(COMPOSE) -f infra/docker-compose.observability.yml -f apps/docker-compose.otel.yml
 
 .DEFAULT_GOAL := help
 .PHONY: help install up down logs reset test e2e typecheck lint format \
-	infra/up infra/down infra/check db/psql db/migrate db/reset redis/cli
+	infra/up infra/down infra/check db/psql db/migrate db/reset redis/cli \
+	obs/up obs/down obs/logs obs/reset obs/check
 
 help: ## List the available targets
 	@grep -E '^[a-zA-Z0-9_/-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -61,6 +65,22 @@ infra/down: ## Stop the data plane (keeps volumes)
 
 infra/check: ## Start a throwaway data plane, assert versions and health, tear it down
 	scripts/check-infra.sh
+
+obs/up: ## Start every stack plus the telemetry stack (Collector, OpenObserve on :5080)
+	$(OBS) up -d --wait --build
+
+obs/down: ## Stop every stack, telemetry included (keeps volumes)
+	$(OBS) down
+
+obs/logs: ## Follow the Collector and OpenObserve logs
+	$(OBS) logs -f --tail=200 otel-collector openobserve
+
+obs/reset: ## Stop the telemetry stack and delete OpenObserve's stored data
+	$(OBS) rm -sf otel-collector openobserve
+	docker volume rm -f idrisi_idrisi-openobserve-data
+
+obs/check: ## With obs/up running, assert app telemetry reaches OpenObserve
+	scripts/observability-smoke.sh
 
 db/psql: ## Open psql in the running Postgres container
 	$(INFRA) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'

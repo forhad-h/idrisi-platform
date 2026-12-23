@@ -1,7 +1,8 @@
 # `infra/` — local data plane
 
 **Status:** Plan 02 complete. Postgres 16 with PostGIS and TimescaleDB, plus
-Redis, in Docker Compose. Later plans add the telemetry stack (Plan 07) here.
+Redis, in Docker Compose. Plan 07 adds the telemetry stack (OTel Collector
+and OpenObserve); see [Telemetry stack](#telemetry-stack-plan-07).
 
 ## Quick start
 
@@ -100,3 +101,22 @@ asserts:
 
 then removes its containers and volumes. Override the expected versions
 with `CHECK_INFRA_POSTGIS` / `CHECK_INFRA_TIMESCALEDB` (prefix match).
+
+## Telemetry stack (Plan 07)
+
+```sh
+make obs/up      # every stack plus the OTel Collector and OpenObserve; apps export to the Collector
+make obs/check   # assert API and worker traces, a browser span and metrics reach OpenObserve
+make obs/logs    # follow the Collector and OpenObserve
+make obs/reset   # stop both and delete OpenObserve's data
+```
+
+The apps and the map speak OTLP to the Collector only (`:4318` HTTP,
+`:4317` gRPC); [`otel/collector.dev.yaml`](otel/collector.dev.yaml) is the
+one place that names the backend. OpenObserve's UI is http://localhost:5080,
+dev login `admin@idrisi.local` / `Idrisi-dev-2026!` (override with
+`OPENOBSERVE_USER` / `OPENOBSERVE_PASSWORD`). The Collector's own metrics
+are on http://localhost:8888/metrics. For browser spans, run the map with
+`NEXT_PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318`; the
+Collector allows `IDRISI_WEB_ORIGIN` (default `http://localhost:3000`).
+`otel/collector.prod.yaml` is a stub for Plan 17.

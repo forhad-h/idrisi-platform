@@ -21,6 +21,13 @@ export interface MapConfig {
   readonly pollMs: number;
   /** Aircraft whose newest point is older than this leave the map. */
   readonly maxAgeMs: number;
+  /**
+   * Browser telemetry (Plan 07): the OTel Collector's OTLP/HTTP base URL as
+   * the browser reaches it, or null (`NEXT_PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT`
+   * unset or `off`) to send nothing.
+   */
+  readonly otlpEndpoint: string | null;
+  readonly otelServiceName: string;
 }
 
 export const DEFAULT_MAP_CONFIG: MapConfig = {
@@ -33,6 +40,8 @@ export const DEFAULT_MAP_CONFIG: MapConfig = {
   zoom: 9,
   pollMs: 1000,
   maxAgeMs: 10 * 60_000,
+  otlpEndpoint: null,
+  otelServiceName: "idrisi-web",
 };
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -57,6 +66,11 @@ function center(raw: string | undefined): readonly [number, number] {
   return DEFAULT_MAP_CONFIG.center;
 }
 
+function otlpEndpoint(raw: string | undefined): string | null {
+  const value = raw?.trim();
+  return value && /^https?:\/\//.test(value) ? value.replace(/\/+$/, "") : null;
+}
+
 function wsUrl(raw: string | undefined, apiUrl: string): string | null {
   const value = raw?.trim();
   if (value?.toLowerCase() === "off") return null;
@@ -75,5 +89,7 @@ export function mapConfigFromEnv(env: Env): MapConfig {
     zoom: positive(env["NEXT_PUBLIC_MAP_ZOOM"], d.zoom),
     pollMs: positive(env["MAP_POLL_MS"], d.pollMs),
     maxAgeMs: positive(env["MAP_MAX_AGE_SECONDS"], d.maxAgeMs / 1000) * 1000,
+    otlpEndpoint: otlpEndpoint(env["NEXT_PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT"]),
+    otelServiceName: env["NEXT_PUBLIC_OTEL_SERVICE_NAME"]?.trim() || d.otelServiceName,
   };
 }

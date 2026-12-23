@@ -16,6 +16,8 @@ describe("mapConfigFromEnv", () => {
         NEXT_PUBLIC_MAP_ZOOM: "6.5",
         MAP_POLL_MS: "2000",
         MAP_MAX_AGE_SECONDS: "300",
+        NEXT_PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT: "https://otel.example.test/",
+        NEXT_PUBLIC_OTEL_SERVICE_NAME: "idrisi-web-staging",
       }),
     ).toEqual({
       apiUrl: "https://api.example.test",
@@ -25,7 +27,16 @@ describe("mapConfigFromEnv", () => {
       zoom: 6.5,
       pollMs: 2000,
       maxAgeMs: 300_000,
+      otlpEndpoint: "https://otel.example.test",
+      otelServiceName: "idrisi-web-staging",
     });
+  });
+
+  it("sends no browser telemetry unless an http(s) endpoint is set", () => {
+    expect(mapConfigFromEnv({}).otlpEndpoint).toBeNull();
+    expect(
+      mapConfigFromEnv({ NEXT_PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT: "off" }).otlpEndpoint,
+    ).toBeNull();
   });
 
   it("takes an explicit live feed URL, or off", () => {
