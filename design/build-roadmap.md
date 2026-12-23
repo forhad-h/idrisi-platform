@@ -858,8 +858,17 @@ just live — defense/intel use case unlocked.
 
 ## Plan 14 — Heatmap + clustering polish
 
-**Status:** Not started. Anchored to `README.md` §9 Phase 3
-("Heatmap visualization").
+**Status:** Complete for the views; the benchmark is open. Anchored to
+`README.md` §9 Phase 3 ("Heatmap visualization"). Built as
+`apps/web/src/lib/density.ts`: aircraft and earthquakes each have a view
+picker (Points, Heatmap, Hexagons) under their layer checkbox. Heatmap is
+deck.gl's `HeatmapLayer`, hexagons its `HexagonLayer` (4 km cells for
+aircraft, 150 km for earthquakes), both on one cool-to-hot ramp; earthquakes
+weigh by magnitude (linear, M2 = 1, M6 = 5). Playwright switches every mode
+on both layers. The hexagon view is a user pick rather than switching on by
+itself below zoom 6. Not done: pixel-level visual regression (the CI
+browser draws WebGL in software, so screenshots differ run to run) and the
+100K-track 30 fps benchmark, which needs a real GPU.
 
 **Goal:** Visual depth: HexagonLayer + HeatmapLayer for density over
 time windows.

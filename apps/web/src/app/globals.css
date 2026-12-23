@@ -277,6 +277,12 @@ body {
   margin: 6px 0;
 }
 
+.layers .mode {
+  margin: 0 0 4px 22px;
+  width: fit-content;
+  font: inherit;
+}
+
 .layers label {
   display: flex;
   gap: 6px;

@@ -15,6 +15,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@deck.gl/aggregation-layers": "~9.4.3",
     "@deck.gl/core": "~9.4.2",
     "@deck.gl/layers": "~9.4.2",
     "@deck.gl/mapbox": "~9.4.2",

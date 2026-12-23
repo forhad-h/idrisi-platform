@@ -326,6 +326,29 @@ test.describe("with the basemap host blocked", () => {
     await expect(map(page)).toHaveAttribute("data-earthquake-count", "2");
   });
 
+  test("each layer switches between points, heatmap and hexagons", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/");
+    await expect(map(page)).toHaveAttribute("data-aircraft-count", /\d{3,}/);
+    const layers = page.getByRole("group", { name: "Layers" });
+    const aircraftView = layers.getByRole("combobox", { name: "Aircraft view" });
+    const quakeView = layers.getByRole("combobox", { name: "Earthquake view" });
+    await expect(map(page)).toHaveAttribute("data-aircraft-mode", "points");
+    for (const [label, mode] of [
+      ["Heatmap", "heatmap"],
+      ["Hexagons", "hexagons"],
+      ["Points", "points"],
+    ] as const) {
+      await aircraftView.selectOption({ label });
+      await expect(map(page)).toHaveAttribute("data-aircraft-mode", mode);
+      await quakeView.selectOption({ label });
+      await expect(map(page)).toHaveAttribute("data-earthquake-mode", mode);
+    }
+    // The count is the same whichever way the points are drawn.
+    await expect(map(page)).toHaveAttribute("data-earthquake-count", "2");
+    await expect(page.locator("canvas").first()).toBeVisible();
+  });
+
   test("says so when the API can't be reached", async ({ page }) => {
     await page.route("http://api.idrisi.test/**", (route) => route.abort());
     await page.goto("/");
