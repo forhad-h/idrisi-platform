@@ -234,3 +234,38 @@ body {
 .toast .message {
   flex: 1;
 }
+
+.playback {
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(520px, 90vw);
+}
+
+.playback header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.playback h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.playback input[type="range"] {
+  width: 100%;
+  margin: 8px 0 4px;
+}
+
+.playback .row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 4px 0;
+}
+
+.playback button[aria-pressed="true"] {
+  background: #2563eb;
+  color: #fff;
+}

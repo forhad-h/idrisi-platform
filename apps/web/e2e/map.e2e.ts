@@ -268,6 +268,47 @@ test.describe("with the basemap host blocked", () => {
     expect(acked).toEqual(["33333333-3333-4333-8333-333333333333"]);
   });
 
+  test("playback: scrubbing to the window's start moves the aircraft back", async ({ page }) => {
+    await mockApi(page);
+    const now = Date.now();
+    const point = (ms: number, lon: number, lat: number) => ({
+      entity_id: "00000000-0000-4000-8000-000000000001",
+      ts: new Date(ms).toISOString(),
+      geom: { type: "Point", coordinates: [lon, lat] },
+      altitude_m: 9000,
+      velocity_mps: 220,
+      heading_deg: 45,
+      accuracy_m: null,
+      h3_cell: null,
+      source: "opensky",
+    });
+    await page.route("http://api.idrisi.test/trpc/tracks.range**", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: trpcBody([point(now - 3_600_000, -74.1, 40.6), point(now - 10_000, -73.8, 40.8)]),
+      }),
+    );
+    await page.goto("/");
+    await expect(page.getByTestId("status")).toHaveAttribute("data-status", "ok");
+    await page.getByRole("button", { name: "Playback" }).click();
+    const panel = page.getByTestId("playback");
+    const slider = panel.getByTestId("playback-time");
+    await expect(slider).toBeVisible();
+    await expect(map(page)).toHaveAttribute("data-view", "playback");
+    await expect(map(page)).toHaveAttribute("data-aircraft-count", "1");
+    const start = await map(page).getAttribute("data-first-aircraft");
+
+    await slider.fill(String(await slider.getAttribute("max")));
+    await expect(map(page)).not.toHaveAttribute("data-first-aircraft", start ?? "");
+    const end = (await map(page).getAttribute("data-first-aircraft")) ?? "";
+    expect(end).toBe("-73.8000,40.8000");
+    const [startLon] = (start ?? "").split(",").map(Number);
+    expect(startLon).toBeLessThan(-74.09);
+
+    await panel.getByRole("button", { name: "Back to live" }).click();
+    await expect(map(page)).toHaveAttribute("data-view", "live");
+  });
+
   test("says so when the API can't be reached", async ({ page }) => {
     await page.route("http://api.idrisi.test/**", (route) => route.abort());
     await page.goto("/");

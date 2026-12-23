@@ -11,7 +11,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { getEntity, listEntities, recentTracks } from "../db/queries.js";
+import { getEntity, listEntities, rangeTracks, recentTracks } from "../db/queries.js";
 import { publicProcedure, router } from "../trpc.js";
 
 const MINUTE_MS = 60_000;
@@ -72,7 +72,43 @@ export const entitiesRouter = router({
   }),
 });
 
+/** Playback windows are at most a day (Plan 13). */
+export const TRACKS_MAX_RANGE_MS = DAY_MS;
+
+export const rangeInput = z
+  .object({
+    /** Epoch ms, inclusive. */
+    fromMs: z.number().int().nonnegative(),
+    /** Epoch ms, inclusive; at most a day after `fromMs`. */
+    toMs: z.number().int().nonnegative(),
+    entityId: z.uuid().optional(),
+    /** The last point of the previous page. */
+    after: z.object({ ts: z.iso.datetime(), entityId: z.uuid() }).strict().optional(),
+    limit: z.number().int().min(1).max(TRACKS_MAX_LIMIT).optional(),
+  })
+  .strict()
+  .refine((i) => i.toMs >= i.fromMs, { message: "toMs must not be before fromMs" })
+  .refine((i) => i.toMs - i.fromMs <= TRACKS_MAX_RANGE_MS, {
+    message: "the window can be at most 24 hours",
+  });
+
 export const tracksRouter = router({
+  /**
+   * Points in a time window, oldest first (Plan 13 playback):
+   * GET /trpc/tracks.range?input={"fromMs":…,"toMs":…}
+   */
+  range: publicProcedure.input(rangeInput).query(({ ctx, input }) =>
+    rangeTracks(ctx.db, {
+      from: new Date(input.fromMs),
+      to: new Date(input.toMs),
+      ...(input.entityId ? { entityId: input.entityId } : {}),
+      ...(input.after
+        ? { after: { ts: new Date(input.after.ts), entityId: input.after.entityId } }
+        : {}),
+      limit: input.limit ?? TRACKS_DEFAULT_LIMIT,
+    }),
+  ),
+
   recent: publicProcedure.input(recentInput).query(({ ctx, input }) => {
     const now = Date.now();
     let sinceMs = input?.sinceMs ?? now - TRACKS_DEFAULT_WINDOW_MS;

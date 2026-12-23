@@ -28,10 +28,12 @@ import type { MapConfig } from "../lib/config";
 import { AircraftFeed } from "../lib/feed";
 import { withNewAlert, withoutAlert, withoutToast, type AlertsState } from "../lib/alerts";
 import { countInside, polygonFromCorners } from "../lib/geofences";
+import { loadTimeline, positionsAt, type Timeline } from "../lib/playback";
 import { webSocketSource } from "../lib/live";
-import { alertsApi, feedApi, geofenceApi } from "../lib/trpc";
+import { alertsApi, feedApi, geofenceApi, playbackApi } from "../lib/trpc";
 import { AlertList, AlertToasts } from "./Alerts";
 import { GeofencePanel } from "./GeofencePanel";
+import { PlaybackPanel, WINDOWS } from "./PlaybackPanel";
 import { AIRCRAFT_ICON } from "./icon";
 
 /** Copied into public/ by scripts/copy-maplibre-worker.mjs. */
@@ -95,6 +97,57 @@ export default function LiveMap({ config }: { config: MapConfig }) {
   }, [feed]);
   const state = useSyncExternalStore(feed.subscribe, feed.getState, feed.getState);
 
+  // Historical playback (Plan 13): a loaded window replaces the live aircraft.
+  const [replay] = useState(() => playbackApi(config.apiUrl));
+  const [playbackOn, setPlaybackOn] = useState(false);
+  const [windowMs, setWindowMs] = useState<number>(WINDOWS[0].ms);
+  const [timeline, setTimeline] = useState<Timeline | null>(null);
+  const [playbackLoading, setPlaybackLoading] = useState(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [playT, setPlayT] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(16);
+  const openWindow = useCallback(
+    async (ms: number) => {
+      setWindowMs(ms);
+      setPlaying(false);
+      setPlaybackLoading(true);
+      setPlaybackError(null);
+      try {
+        const toMs = Date.now();
+        const loaded = await loadTimeline(replay, toMs - ms, toMs, toMs);
+        setTimeline(loaded);
+        setPlayT(loaded.fromMs);
+      } catch (error) {
+        setPlaybackError(`Can't load tracks: ${(error as Error).message}`);
+      } finally {
+        setPlaybackLoading(false);
+      }
+    },
+    [replay],
+  );
+  useEffect(() => {
+    if (!playing || !timeline) return;
+    const timer = setInterval(() => {
+      setPlayT((t) => {
+        const next = t + FRAME_MS * speed;
+        if (next >= timeline.toMs) {
+          setPlaying(false);
+          return timeline.toMs;
+        }
+        return next;
+      });
+    }, FRAME_MS);
+    return () => clearInterval(timer);
+  }, [playing, speed, timeline]);
+  const replaying = playbackOn && timeline !== null;
+  const shown = useMemo(
+    () => (replaying && timeline ? positionsAt(timeline, playT) : state.aircraft),
+    [replaying, timeline, playT, state.aircraft],
+  );
+  // In playback each aircraft's time is the playback time: no dead reckoning.
+  const drawAt = replaying ? playT : now;
+
   // Geofences (Plan 11): drawn by clicking corners on the map.
   const [fences] = useState(() => geofenceApi(config.apiUrl));
   const [geofences, setGeofences] = useState<readonly GeofenceSummary[]>([]);
@@ -114,7 +167,7 @@ export default function LiveMap({ config }: { config: MapConfig }) {
   useEffect(() => {
     void reloadGeofences();
   }, [reloadGeofences]);
-  const inside = useMemo(() => countInside(geofences, state.aircraft), [geofences, state.aircraft]);
+  const inside = useMemo(() => countInside(geofences, shown), [geofences, shown]);
 
   const reloadAlerts = useCallback(async () => {
     try {
@@ -256,30 +309,35 @@ export default function LiveMap({ config }: { config: MapConfig }) {
       }),
       new IconLayer<Aircraft>({
         id: "aircraft",
-        data: state.aircraft,
+        data: shown,
         pickable: true,
         // Flat on the map, so the heading stays true to north when the map rotates.
         billboard: false,
         sizeUnits: "pixels",
         getIcon: () => AIRCRAFT_ICON,
-        getPosition: (a) => drawPosition(a, now),
+        getPosition: (a) => drawPosition(a, drawAt),
         getAngle: (a) => -(a.headingDeg ?? 0),
         getSize: (a) => (a.id === selectedId ? 32 : 22),
         getColor: (a) =>
           a.id === selectedId
             ? SELECTED_COLOR
-            : altitudeRgba(a.altitudeM, false, now - a.ts > FADE_AFTER_MS ? 110 : 255),
-        updateTriggers: { getPosition: [now], getColor: [now, selectedId], getSize: [selectedId] },
+            : altitudeRgba(a.altitudeM, false, drawAt - a.ts > FADE_AFTER_MS ? 110 : 255),
+        updateTriggers: {
+          getPosition: [drawAt],
+          getColor: [drawAt, selectedId],
+          getSize: [selectedId],
+        },
       }),
     ],
-    [state.aircraft, now, selectedId, geofences, corners],
+    [shown, drawAt, selectedId, geofences, corners],
   );
   useEffect(() => {
     overlayRef.current?.setProps({ layers });
   }, [layers]);
 
-  const selected = selectedId ? (state.aircraft.find((a) => a.id === selectedId) ?? null) : null;
-  const count = state.aircraft.length;
+  const selected = selectedId ? (shown.find((a) => a.id === selectedId) ?? null) : null;
+  const count = shown.length;
+  const first = replaying ? shown[0] : undefined;
 
   return (
     <div className="app">
@@ -288,6 +346,8 @@ export default function LiveMap({ config }: { config: MapConfig }) {
         className={drawing ? "map drawing" : "map"}
         data-testid="map"
         data-aircraft-count={count}
+        data-view={replaying ? "playback" : "live"}
+        data-first-aircraft={first ? `${first.lon.toFixed(4)},${first.lat.toFixed(4)}` : undefined}
       />
 
       <section className="panel hud" aria-label="Map status">
@@ -301,6 +361,17 @@ export default function LiveMap({ config }: { config: MapConfig }) {
         >
           {statusText(state.status, state.mode, state.error, state.updatedAt, now)}
         </p>
+        {!playbackOn && (
+          <button
+            type="button"
+            onClick={() => {
+              setPlaybackOn(true);
+              void openWindow(windowMs);
+            }}
+          >
+            Playback
+          </button>
+        )}
         <AlertList
           open={alerts.open}
           expanded={alertsExpanded}
@@ -344,6 +415,29 @@ export default function LiveMap({ config }: { config: MapConfig }) {
         alerting={alerting}
         onToggleAlerting={(g) => void toggleAlerting(g)}
       />
+
+      {playbackOn && (
+        <PlaybackPanel
+          windowMs={windowMs}
+          loading={playbackLoading}
+          error={playbackError}
+          range={timeline ? { fromMs: timeline.fromMs, toMs: timeline.toMs } : null}
+          t={playT}
+          playing={playing}
+          speed={speed}
+          aircraft={count}
+          truncated={timeline?.truncated ?? false}
+          onWindow={(ms) => void openWindow(ms)}
+          onSeek={(t) => setPlayT(t)}
+          onPlay={setPlaying}
+          onSpeed={setSpeed}
+          onExit={() => {
+            setPlaybackOn(false);
+            setPlaying(false);
+            setTimeline(null);
+          }}
+        />
+      )}
 
       <AlertToasts
         toasts={alerts.toasts}
