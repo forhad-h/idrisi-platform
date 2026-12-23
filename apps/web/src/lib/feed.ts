@@ -64,6 +64,14 @@ export interface FeedState {
 }
 
 export const ENTITY_LIMIT = 5000;
+/** Sources whose points are aircraft; earthquakes and other feeds share the track stream. */
+export const AIRCRAFT_SOURCES: ReadonlySet<string> = new Set(["opensky"]);
+
+function aircraftOnly(points: readonly TrackPoint[]): readonly TrackPoint[] {
+  return points.every((p) => AIRCRAFT_SOURCES.has(p.source))
+    ? points
+    : points.filter((p) => AIRCRAFT_SOURCES.has(p.source));
+}
 export const TRACK_PAGE = 5000;
 /** Pages read in one poll before waiting for the next. */
 const MAX_PAGES = 5;
@@ -143,7 +151,7 @@ export class AircraftFeed {
 
   /** Exposed for tests: points pushed by the live source. */
   applyLive(points: readonly TrackPoint[]): void {
-    const { unknown } = applyPoints(this.aircraft, this.info, points);
+    const { unknown } = applyPoints(this.aircraft, this.info, aircraftOnly(points));
     if (unknown > 0) this.refreshWanted = true;
     for (const p of points) this.cursor = Math.max(this.cursor, Date.parse(p.ts));
     const now = this.now();
@@ -238,7 +246,7 @@ export class AircraftFeed {
     let since = Math.max(0, (this.cursor || now) - overlapMs);
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const points = await this.opts.api.recentTracks({ sinceMs: since, limit: TRACK_PAGE });
-      const { unknown } = applyPoints(this.aircraft, this.info, points);
+      const { unknown } = applyPoints(this.aircraft, this.info, aircraftOnly(points));
       if (unknown > 0) this.refreshWanted = true;
       const last = points.at(-1);
       if (last) this.cursor = Math.max(this.cursor, Date.parse(last.ts));

@@ -169,3 +169,14 @@ describe("AircraftFeed with a live source", () => {
     expect(api.listEntities).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("AircraftFeed and other sources", () => {
+  it("ignores points from non-aircraft sources (earthquakes share the track stream)", async () => {
+    const api = fakeApi([], [[{ ...point("q", iso(T0)), source: "usgs" }, point("a", iso(T0))]]);
+    const feed = new AircraftFeed({ api, pollMs: 1000, maxAgeMs: 600_000, now: () => T0 });
+    await feed.tick();
+    expect(feed.getState().aircraft.map((a) => a.id)).toEqual(["a"]);
+    feed.applyLive([{ ...point("q2", iso(T0 + 1)), source: "usgs" }]);
+    expect(feed.getState().aircraft.map((a) => a.id)).toEqual(["a"]);
+  });
+});

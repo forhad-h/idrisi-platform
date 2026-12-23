@@ -1,11 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { CENTER_CALLSIGN, fleet, trpcBody } from "./fixtures";
+import { CENTER_CALLSIGN, fleet, quakes, trpcBody } from "./fixtures";
 
 /** Answers the map's two API queries with the fixture fleet. */
 async function mockApi(page: Page, count?: { entities: number; tracks: number }) {
   const aircraft = fleet(Date.now());
   await page.route("http://api.idrisi.test/trpc/entities.list**", async (route) => {
+    const input = new URL(route.request().url()).searchParams.get("input") ?? "{}";
+    if ((JSON.parse(input) as { entityType?: string }).entityType === "earthquake") {
+      await route.fulfill({ contentType: "application/json", body: trpcBody(quakes(Date.now())) });
+      return;
+    }
     if (count) count.entities += 1;
     await route.fulfill({ contentType: "application/json", body: trpcBody(aircraft) });
   });
@@ -307,6 +312,18 @@ test.describe("with the basemap host blocked", () => {
 
     await panel.getByRole("button", { name: "Back to live" }).click();
     await expect(map(page)).toHaveAttribute("data-view", "live");
+  });
+
+  test("shows the week's earthquakes as their own layer, which can be hidden", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/");
+    await expect(map(page)).toHaveAttribute("data-earthquake-count", "2");
+    const layers = page.getByRole("group", { name: "Layers" });
+    await expect(layers).toContainText("Earthquakes (2, past week)");
+    await layers.getByLabel(/Earthquakes/).uncheck();
+    await expect(map(page)).toHaveAttribute("data-earthquake-count", "0");
+    await layers.getByLabel(/Earthquakes/).check();
+    await expect(map(page)).toHaveAttribute("data-earthquake-count", "2");
   });
 
   test("says so when the API can't be reached", async ({ page }) => {

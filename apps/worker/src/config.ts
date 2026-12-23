@@ -8,6 +8,7 @@ import type { NotifyChannel } from "@idrisi/shared";
 import { parseBBox, toOpenSkyBox, type OpenSkyBox } from "bayt-al-hikma/geo";
 import { DEFAULT_RESOLUTION, MAX_RESOLUTION } from "bayt-al-hikma/h3";
 import { OPENSKY_API_URL, OPENSKY_TOKEN_URL, type OpenSkyCredentials } from "bayt-al-hikma/opensky";
+import { USGS_FEEDS } from "bayt-al-hikma/usgs";
 
 import { parseChannels } from "./alerts/notify.js";
 
@@ -43,6 +44,12 @@ export interface WorkerConfig {
   readonly opensky: OpenSkyConfig;
   /** Plan 08: the Redis Stream every new track point is published to. */
   readonly tracksStream: { readonly name: string; readonly maxLen: number };
+  /** Plan 10: the USGS earthquake poller. */
+  readonly usgs: {
+    readonly enabled: boolean;
+    readonly feedUrl: string;
+    readonly intervalMs: number;
+  };
   /** Plan 12: the alert evaluator and where alerts go. */
   readonly alerts: {
     readonly enabled: boolean;
@@ -60,6 +67,8 @@ export const DEFAULT_OPENSKY_INTERVAL_MS = 30_000;
 export const DEFAULT_TRACKS_STREAM = "idrisi.tracks";
 export const DEFAULT_TRACKS_MAXLEN = 100_000;
 export const DEFAULT_ALERT_EVAL_INTERVAL_MS = 5_000;
+export const DEFAULT_USGS_FEED_URL = USGS_FEEDS.m25Week;
+export const DEFAULT_USGS_INTERVAL_MS = 5 * 60_000;
 export const DEFAULT_ALERTS_STREAM = "idrisi.alerts";
 export const DEFAULT_OPENSKY_API_URL = OPENSKY_API_URL;
 export const DEFAULT_OPENSKY_TOKEN_URL = OPENSKY_TOKEN_URL;
@@ -171,6 +180,18 @@ export function configFromEnv(env: Env = process.env): WorkerConfig {
     tracksStream: {
       name: read(env, "REDIS_TRACKS_STREAM") ?? DEFAULT_TRACKS_STREAM,
       maxLen: integer(env, "REDIS_TRACKS_MAXLEN", DEFAULT_TRACKS_MAXLEN, 1000, 10_000_000),
+    },
+    usgs: {
+      enabled: boolean(env, "USGS_ENABLED", true),
+      feedUrl: httpUrl(env, "USGS_FEED_URL", DEFAULT_USGS_FEED_URL),
+      // USGS refreshes the summary feeds every minute; slower than that only spares them.
+      intervalMs: integer(
+        env,
+        "USGS_INTERVAL_MS",
+        DEFAULT_USGS_INTERVAL_MS,
+        60_000,
+        24 * 60 * 60 * 1000,
+      ),
     },
     alerts: {
       enabled: boolean(env, "ALERTS_ENABLED", true),

@@ -27,6 +27,15 @@ import { drawPosition, type Aircraft } from "../lib/aircraft";
 import type { MapConfig } from "../lib/config";
 import { AircraftFeed } from "../lib/feed";
 import { withNewAlert, withoutAlert, withoutToast, type AlertsState } from "../lib/alerts";
+import {
+  QUAKE_REFRESH_MS,
+  QUAKE_WINDOW_MS,
+  fromQuakeEntity,
+  quakeColor,
+  quakeLabel,
+  quakeRadius,
+  type Quake,
+} from "../lib/earthquakes";
 import { countInside, polygonFromCorners } from "../lib/geofences";
 import { loadTimeline, positionsAt, type Timeline } from "../lib/playback";
 import { webSocketSource } from "../lib/live";
@@ -96,6 +105,33 @@ export default function LiveMap({ config }: { config: MapConfig }) {
     return () => feed.stop();
   }, [feed]);
   const state = useSyncExternalStore(feed.subscribe, feed.getState, feed.getState);
+
+  // Layers (Plan 10): aircraft and the last week of USGS earthquakes.
+  const [showAircraft, setShowAircraft] = useState(true);
+  const [showQuakes, setShowQuakes] = useState(true);
+  const [quakes, setQuakes] = useState<readonly Quake[]>([]);
+  const [quakeApi] = useState(() => feedApi(config.apiUrl));
+  useEffect(() => {
+    let stopped = false;
+    const load = async () => {
+      try {
+        const entities = await quakeApi.listEntities({
+          entityType: "earthquake",
+          seenWithinMs: QUAKE_WINDOW_MS,
+          limit: 5000,
+        });
+        if (!stopped) setQuakes(entities.flatMap((e) => fromQuakeEntity(e) ?? []));
+      } catch {
+        // The status line reports an unreachable API.
+      }
+    };
+    void load();
+    const timer = setInterval(() => void load(), QUAKE_REFRESH_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [quakeApi]);
 
   // Historical playback (Plan 13): a loaded window replaces the live aircraft.
   const [replay] = useState(() => playbackApi(config.apiUrl));
@@ -257,7 +293,7 @@ export default function LiveMap({ config }: { config: MapConfig }) {
     const overlay = new MapboxOverlay({
       interleaved: false,
       layers: [],
-      onClick: (info: PickingInfo<Aircraft>) => {
+      onClick: (info: PickingInfo<Aircraft | Quake>) => {
         if (drawingRef.current) {
           const c = info.coordinate;
           if (c && c.length >= 2) {
@@ -265,10 +301,13 @@ export default function LiveMap({ config }: { config: MapConfig }) {
           }
           return;
         }
-        setSelectedId(info.object ? info.object.id : null);
+        setSelectedId(info.object && info.layer?.id === "aircraft" ? info.object.id : null);
       },
-      getTooltip: (info: PickingInfo<Aircraft>) =>
-        info.object ? { text: label(info.object) } : null,
+      getTooltip: (info: PickingInfo<Aircraft | Quake>) => {
+        if (!info.object) return null;
+        if (info.layer?.id === "earthquakes") return { text: quakeLabel(info.object as Quake) };
+        return { text: label(info.object as Aircraft) };
+      },
     });
     map.addControl(overlay);
     overlayRef.current = overlay;
@@ -307,9 +346,30 @@ export default function LiveMap({ config }: { config: MapConfig }) {
         radiusUnits: "pixels",
         getRadius: 5,
       }),
+      new ScatterplotLayer<Quake>({
+        id: "earthquakes",
+        data: showQuakes ? quakes : [],
+        pickable: true,
+        stroked: true,
+        filled: true,
+        radiusUnits: "pixels",
+        lineWidthUnits: "pixels",
+        getPosition: (q) => [q.lon, q.lat],
+        getRadius: quakeRadius,
+        getFillColor: (q) => {
+          const [r, g, b, a] = quakeColor(q, now);
+          return [r, g, b, Math.round(a * 0.35)];
+        },
+        getLineColor: (q) => quakeColor(q, now),
+        getLineWidth: 2,
+        updateTriggers: {
+          getFillColor: [Math.floor(now / 60_000)],
+          getLineColor: [Math.floor(now / 60_000)],
+        },
+      }),
       new IconLayer<Aircraft>({
         id: "aircraft",
-        data: shown,
+        data: showAircraft ? shown : [],
         pickable: true,
         // Flat on the map, so the heading stays true to north when the map rotates.
         billboard: false,
@@ -329,7 +389,7 @@ export default function LiveMap({ config }: { config: MapConfig }) {
         },
       }),
     ],
-    [shown, drawAt, selectedId, geofences, corners],
+    [shown, drawAt, selectedId, geofences, corners, quakes, showQuakes, showAircraft, now],
   );
   useEffect(() => {
     overlayRef.current?.setProps({ layers });
@@ -346,6 +406,7 @@ export default function LiveMap({ config }: { config: MapConfig }) {
         className={drawing ? "map drawing" : "map"}
         data-testid="map"
         data-aircraft-count={count}
+        data-earthquake-count={showQuakes ? quakes.length : 0}
         data-view={replaying ? "playback" : "live"}
         data-first-aircraft={first ? `${first.lon.toFixed(4)},${first.lat.toFixed(4)}` : undefined}
       />
@@ -353,6 +414,24 @@ export default function LiveMap({ config }: { config: MapConfig }) {
       <section className="panel hud" aria-label="Map status">
         <h1>al-Idrisi · Live map</h1>
         <p data-testid="aircraft-count">{count} aircraft on the map</p>
+        <div className="layers" role="group" aria-label="Layers">
+          <label>
+            <input
+              type="checkbox"
+              checked={showAircraft}
+              onChange={(e) => setShowAircraft(e.target.checked)}
+            />
+            Aircraft
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={showQuakes}
+              onChange={(e) => setShowQuakes(e.target.checked)}
+            />
+            Earthquakes ({quakes.length}, past week)
+          </label>
+        </div>
         <p
           className={state.status === "error" ? "status error" : "status"}
           data-testid="status"

@@ -17,6 +17,8 @@ export const QUEUE_PREFIX = "idrisi";
 export const OPENSKY_QUEUE = "opensky";
 export const OPENSKY_SCHEDULER_ID = "opensky-fetch";
 export const ALERTS_QUEUE = "alerts";
+export const USGS_QUEUE = "usgs";
+export const USGS_SCHEDULER_ID = "usgs-fetch";
 export const ALERTS_SCHEDULER_ID = "alert-evaluate";
 
 export interface ScheduleOptions<Result> {
