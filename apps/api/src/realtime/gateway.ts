@@ -19,7 +19,17 @@ import type { LiveAlertMessage, LiveTracksMessage } from "@idrisi/shared";
 /** Where the feed is served; the web app's `lib/live.ts` uses the same path. */
 export const LIVE_TRACKS_PATH = "/ws/tracks";
 
+import { getMeter } from "bayt-al-hikma/telemetry";
+
 import type { AlertHub, TrackHub } from "./hub.js";
+
+// Looked up per use: meters have no proxy, so one made at import would stay a no-op.
+const liveClients = {
+  add: (n: number) =>
+    getMeter("@idrisi/api")
+      .createUpDownCounter("live.clients", { description: "Open live-feed WebSockets" })
+      .add(n),
+};
 
 export interface GatewayOptions {
   readonly hub: TrackHub;
@@ -73,9 +83,11 @@ export async function registerGateway(app: FastifyInstance, opts: GatewayOptions
         for (const alert of alerts) send({ type: "alert", alert });
       }) ?? (() => {});
 
+    liveClients.add(1);
     request.log.info({ clients: opts.hub.size }, "live tracks: client connected");
     socket.on("close", () => {
       clearInterval(heartbeat);
+      liveClients.add(-1);
       unsubscribeTracks();
       unsubscribeAlerts();
       request.log.info({ clients: opts.hub.size }, "live tracks: client disconnected");

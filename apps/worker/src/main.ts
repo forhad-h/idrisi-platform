@@ -11,6 +11,8 @@ import { OpenSkyClient, creditsPerRequest, openSkyBoxAreaSqDeg } from "bayt-al-h
 import { fetchUsgsFeed } from "bayt-al-hikma/usgs";
 
 import { connect, createJsonLogger, redactUrl } from "@idrisi/db";
+import { telemetrySettingsFromEnv } from "bayt-al-hikma/telemetry";
+import { startTelemetry } from "bayt-al-hikma/telemetry-node";
 
 import { ConfigError, configFromEnv } from "./config.js";
 import { runOpenSkyTick, type BackoffStore } from "./jobs/opensky.js";
@@ -30,6 +32,7 @@ import { createNotifier } from "./alerts/notify.js";
 import { createAlertPublisher } from "./alerts/publish.js";
 
 const SERVICE = "idrisi-worker";
+const VERSION = process.env["IDRISI_VERSION"] || "0.0.0";
 const BACKOFF_KEY = "idrisi:opensky:backoff-until";
 
 function redisBackoff(redis: Redis): BackoffStore {
@@ -46,6 +49,16 @@ function redisBackoff(redis: Redis): BackoffStore {
 }
 
 async function main(): Promise<void> {
+  // First: spans and metrics from everything below (OTLP to the Collector
+  // when OTEL_EXPORTER_OTLP_ENDPOINT is set, otherwise nothing).
+  const telemetry = startTelemetry(
+    telemetrySettingsFromEnv(process.env, {
+      serviceName: SERVICE,
+      serviceVersion: VERSION,
+      namespace: "idrisi",
+      environment: process.env["NODE_ENV"] || "development",
+    }),
+  );
   let config;
   try {
     config = configFromEnv();
@@ -174,6 +187,7 @@ async function main(): Promise<void> {
       await usgsSchedule.close();
       await sql.end({ timeout: 5 });
       redis.disconnect();
+      await telemetry.shutdown();
       log({ level: "info", msg: "worker stopped" });
     } catch (error) {
       log({ level: "error", msg: "unclean shutdown", detail: (error as Error).message });

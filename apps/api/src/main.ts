@@ -5,6 +5,8 @@
  *   pnpm -F @idrisi/api dev     # watch mode, from source
  *   node dist/main.js           # the bundled container entry point
  */
+import { telemetrySettingsFromEnv } from "bayt-al-hikma/telemetry";
+import { startTelemetry } from "bayt-al-hikma/telemetry-node";
 import { Redis } from "ioredis";
 
 import { ApiConfigError, apiConfigFromEnv } from "./config.js";
@@ -20,6 +22,16 @@ function fatal(msg: string, error: Error): void {
 }
 
 async function main(): Promise<void> {
+  // First: spans and metrics (OTLP to the Collector when
+  // OTEL_EXPORTER_OTLP_ENDPOINT is set, otherwise nothing).
+  const telemetry = startTelemetry(
+    telemetrySettingsFromEnv(process.env, {
+      serviceName: SERVICE,
+      serviceVersion: process.env["IDRISI_VERSION"] || "0.0.0",
+      namespace: "idrisi",
+      environment: process.env["NODE_ENV"] || "development",
+    }),
+  );
   let config;
   try {
     config = apiConfigFromEnv();
@@ -83,6 +95,7 @@ async function main(): Promise<void> {
       await alertReader?.stop();
       await app.close();
       await db.end();
+      await telemetry.shutdown();
     } catch (error) {
       fatal("unclean shutdown", error as Error);
       process.exitCode = 1;

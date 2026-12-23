@@ -12,7 +12,10 @@ import type { Logger, LogLevel, Sql } from "@idrisi/db";
 import type { OpenSkyBox } from "bayt-al-hikma/geo";
 import type { FetchStatesResult, SkipReason } from "bayt-al-hikma/opensky";
 
+import { withSpan } from "bayt-al-hikma/telemetry";
+
 import { parseObservations } from "../opensky/observation.js";
+import { recordsIngested, tracer } from "../telemetry/index.js";
 import type { PublishPoints } from "../realtime/publish.js";
 import { writeObservations } from "../store/observations.js";
 
@@ -61,7 +64,27 @@ export const DEFAULT_RATE_LIMIT_BACKOFF_MS = 5 * 60_000;
 
 const LOG_MSG = "opensky fetch";
 
-export async function runOpenSkyTick(deps: OpenSkyTickDeps): Promise<TickSummary> {
+/** One tick inside an `opensky.fetch` span (store in a child `opensky.upsert`). */
+export function runOpenSkyTick(deps: OpenSkyTickDeps): Promise<TickSummary> {
+  return withSpan(
+    tracer,
+    "opensky.fetch",
+    { "opensky.auth": deps.client.auth, "opensky.bbox": JSON.stringify(deps.bbox) },
+    async (span) => {
+      const summary = await tick(deps);
+      span.setAttributes({
+        "opensky.outcome": summary.outcome,
+        "http.response.status_code": summary.status,
+        "opensky.records": summary.records,
+        "opensky.tracks_inserted": summary.tracksInserted,
+      });
+      if (summary.tracksInserted > 0) recordsIngested.opensky.add(summary.tracksInserted);
+      return summary;
+    },
+  );
+}
+
+async function tick(deps: OpenSkyTickDeps): Promise<TickSummary> {
   const now = deps.now ?? Date.now;
   const started = now();
   const base = {
@@ -140,7 +163,12 @@ export async function runOpenSkyTick(deps: OpenSkyTickDeps): Promise<TickSummary
 
     const parsed = parseObservations(fetched.response, deps.resolution);
     const target = { source: "opensky", entityType: "aircraft" } as const;
-    const { inserted, ...written } = await writeObservations(deps.sql, target, parsed.observations);
+    const { inserted, ...written } = await withSpan(
+      tracer,
+      "opensky.upsert",
+      { "opensky.observations": parsed.observations.length },
+      () => writeObservations(deps.sql, target, parsed.observations),
+    );
     // The points are stored whatever happens here: a Redis outage stops the
     // live map, not ingestion.
     let published = 0;

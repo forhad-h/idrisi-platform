@@ -21,6 +21,9 @@ import type { AlertSeverity, AlertSummary, JsonObject, NotifyChannel } from "@id
 import type { GeoJsonPolygon } from "bayt-al-hikma/geo";
 import { GeofenceIndex, coveringFor, type IndexedGeofence } from "bayt-al-hikma/geofence";
 import { bigIntToCell } from "bayt-al-hikma/h3";
+import { withSpan } from "bayt-al-hikma/telemetry";
+
+import { alertsFired, tracer } from "../telemetry/index.js";
 
 export interface AlertEvalDeps {
   readonly sql: Sql;
@@ -109,7 +112,22 @@ function indexed(rule: RuleSqlRow): IndexedGeofence {
 
 const key = (ruleId: string, entityId: string) => `${ruleId}|${entityId}`;
 
-export async function runAlertEvaluation(deps: AlertEvalDeps): Promise<AlertEvalSummary> {
+/** One evaluation inside an `alerts.evaluate` span. */
+export function runAlertEvaluation(deps: AlertEvalDeps): Promise<AlertEvalSummary> {
+  return withSpan(tracer, "alerts.evaluate", {}, async (span) => {
+    const summary = await evaluate(deps);
+    span.setAttributes({
+      "alerts.rules": summary.rules,
+      "alerts.entities": summary.entities,
+      "alerts.entered": summary.entered,
+      "alerts.exited": summary.exited,
+    });
+    if (summary.entered > 0) alertsFired.add(summary.entered);
+    return summary;
+  });
+}
+
+async function evaluate(deps: AlertEvalDeps): Promise<AlertEvalSummary> {
   const started = Date.now();
   const seenWithinMs = deps.seenWithinMs ?? 120_000;
   const forgetAfterMs = deps.forgetAfterMs ?? 3_600_000;

@@ -1,7 +1,7 @@
 /**
  * Structured logging: one JSON object per line, so a run reads the same in a
  * terminal, in CI and in a log pipeline. The migrator and the worker share
- * it; Plan 06 swaps it for `@idrisi/telemetry` and the call sites stay the
+ * it; Plan 06 added traces and metrics beside it (`bayt-al-hikma/telemetry`); the call sites stay the
  * same.
  */
 export type LogLevel = "debug" | "info" | "warn" | "error";
