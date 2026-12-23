@@ -25,6 +25,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 
 import { drawPosition, type Aircraft } from "../lib/aircraft";
 import type { MapConfig } from "../lib/config";
+import {
+  DENSITY_LABELS,
+  DENSITY_MODES,
+  densityLayer,
+  isDensityMode,
+  quakeWeight,
+  type DensityMode,
+} from "../lib/density";
 import { AircraftFeed } from "../lib/feed";
 import { withNewAlert, withoutAlert, withoutToast, type AlertsState } from "../lib/alerts";
 import {
@@ -109,6 +117,9 @@ export default function LiveMap({ config }: { config: MapConfig }) {
   // Layers (Plan 10): aircraft and the last week of USGS earthquakes.
   const [showAircraft, setShowAircraft] = useState(true);
   const [showQuakes, setShowQuakes] = useState(true);
+  // Density views (Plan 14): points, heatmap or hexagons, per layer.
+  const [aircraftMode, setAircraftMode] = useState<DensityMode>("points");
+  const [quakeMode, setQuakeMode] = useState<DensityMode>("points");
   const [quakes, setQuakes] = useState<readonly Quake[]>([]);
   const [quakeApi] = useState(() => feedApi(config.apiUrl));
   useEffect(() => {
@@ -346,50 +357,80 @@ export default function LiveMap({ config }: { config: MapConfig }) {
         radiusUnits: "pixels",
         getRadius: 5,
       }),
-      new ScatterplotLayer<Quake>({
-        id: "earthquakes",
-        data: showQuakes ? quakes : [],
-        pickable: true,
-        stroked: true,
-        filled: true,
-        radiusUnits: "pixels",
-        lineWidthUnits: "pixels",
-        getPosition: (q) => [q.lon, q.lat],
-        getRadius: quakeRadius,
-        getFillColor: (q) => {
-          const [r, g, b, a] = quakeColor(q, now);
-          return [r, g, b, Math.round(a * 0.35)];
-        },
-        getLineColor: (q) => quakeColor(q, now),
-        getLineWidth: 2,
-        updateTriggers: {
-          getFillColor: [Math.floor(now / 60_000)],
-          getLineColor: [Math.floor(now / 60_000)],
-        },
-      }),
-      new IconLayer<Aircraft>({
-        id: "aircraft",
-        data: showAircraft ? shown : [],
-        pickable: true,
-        // Flat on the map, so the heading stays true to north when the map rotates.
-        billboard: false,
-        sizeUnits: "pixels",
-        getIcon: () => AIRCRAFT_ICON,
-        getPosition: (a) => drawPosition(a, drawAt),
-        getAngle: (a) => -(a.headingDeg ?? 0),
-        getSize: (a) => (a.id === selectedId ? 32 : 22),
-        getColor: (a) =>
-          a.id === selectedId
-            ? SELECTED_COLOR
-            : altitudeRgba(a.altitudeM, false, drawAt - a.ts > FADE_AFTER_MS ? 110 : 255),
-        updateTriggers: {
-          getPosition: [drawAt],
-          getColor: [drawAt, selectedId],
-          getSize: [selectedId],
-        },
-      }),
+      quakeMode !== "points"
+        ? densityLayer<Quake>({
+            id: "earthquakes",
+            mode: quakeMode,
+            data: showQuakes ? quakes : [],
+            getPosition: (q) => [q.lon, q.lat],
+            getWeight: (q) => quakeWeight(q.magnitude),
+            hexRadiusM: 150_000,
+          })
+        : new ScatterplotLayer<Quake>({
+            id: "earthquakes",
+            data: showQuakes ? quakes : [],
+            pickable: true,
+            stroked: true,
+            filled: true,
+            radiusUnits: "pixels",
+            lineWidthUnits: "pixels",
+            getPosition: (q) => [q.lon, q.lat],
+            getRadius: quakeRadius,
+            getFillColor: (q) => {
+              const [r, g, b, a] = quakeColor(q, now);
+              return [r, g, b, Math.round(a * 0.35)];
+            },
+            getLineColor: (q) => quakeColor(q, now),
+            getLineWidth: 2,
+            updateTriggers: {
+              getFillColor: [Math.floor(now / 60_000)],
+              getLineColor: [Math.floor(now / 60_000)],
+            },
+          }),
+      aircraftMode !== "points"
+        ? densityLayer<Aircraft>({
+            id: "aircraft",
+            mode: aircraftMode,
+            data: showAircraft ? shown : [],
+            getPosition: (a) => drawPosition(a, drawAt),
+            hexRadiusM: 4_000,
+            positionKey: drawAt,
+          })
+        : new IconLayer<Aircraft>({
+            id: "aircraft",
+            data: showAircraft ? shown : [],
+            pickable: true,
+            // Flat on the map, so the heading stays true to north when the map rotates.
+            billboard: false,
+            sizeUnits: "pixels",
+            getIcon: () => AIRCRAFT_ICON,
+            getPosition: (a) => drawPosition(a, drawAt),
+            getAngle: (a) => -(a.headingDeg ?? 0),
+            getSize: (a) => (a.id === selectedId ? 32 : 22),
+            getColor: (a) =>
+              a.id === selectedId
+                ? SELECTED_COLOR
+                : altitudeRgba(a.altitudeM, false, drawAt - a.ts > FADE_AFTER_MS ? 110 : 255),
+            updateTriggers: {
+              getPosition: [drawAt],
+              getColor: [drawAt, selectedId],
+              getSize: [selectedId],
+            },
+          }),
     ],
-    [shown, drawAt, selectedId, geofences, corners, quakes, showQuakes, showAircraft, now],
+    [
+      shown,
+      drawAt,
+      selectedId,
+      geofences,
+      corners,
+      quakes,
+      showQuakes,
+      showAircraft,
+      now,
+      aircraftMode,
+      quakeMode,
+    ],
   );
   useEffect(() => {
     overlayRef.current?.setProps({ layers });
@@ -407,6 +448,8 @@ export default function LiveMap({ config }: { config: MapConfig }) {
         data-testid="map"
         data-aircraft-count={count}
         data-earthquake-count={showQuakes ? quakes.length : 0}
+        data-aircraft-mode={aircraftMode}
+        data-earthquake-mode={quakeMode}
         data-view={replaying ? "playback" : "live"}
         data-first-aircraft={first ? `${first.lon.toFixed(4)},${first.lat.toFixed(4)}` : undefined}
       />
@@ -423,6 +466,7 @@ export default function LiveMap({ config }: { config: MapConfig }) {
             />
             Aircraft
           </label>
+          <ModeSelect label="Aircraft view" value={aircraftMode} onChange={setAircraftMode} />
           <label>
             <input
               type="checkbox"
@@ -431,6 +475,7 @@ export default function LiveMap({ config }: { config: MapConfig }) {
             />
             Earthquakes ({quakes.length}, past week)
           </label>
+          <ModeSelect label="Earthquake view" value={quakeMode} onChange={setQuakeMode} />
         </div>
         <p
           className={state.status === "error" ? "status error" : "status"}
@@ -587,5 +632,32 @@ function Details({
       </dl>
       <p className="muted">The position moves along the heading between reports.</p>
     </section>
+  );
+}
+
+function ModeSelect({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: DensityMode;
+  onChange: (mode: DensityMode) => void;
+}) {
+  return (
+    <select
+      className="mode"
+      aria-label={label}
+      value={value}
+      onChange={(e) => {
+        if (isDensityMode(e.target.value)) onChange(e.target.value);
+      }}
+    >
+      {DENSITY_MODES.map((m) => (
+        <option key={m} value={m}>
+          {DENSITY_LABELS[m]}
+        </option>
+      ))}
+    </select>
   );
 }
