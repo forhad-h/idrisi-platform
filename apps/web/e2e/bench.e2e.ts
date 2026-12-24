@@ -18,15 +18,24 @@ const results: Record<string, unknown> = {};
 
 test.describe.configure({ mode: "serial" });
 
-for (const mode of ["points", "heatmap", "hexagons"] as const) {
-  test(`${N.toLocaleString()} aircraft as ${mode} keep drawing`, async ({ page }, info) => {
+// 100,000 in every view (points draw as dots above 20,000), plus 20,000 as
+// heading icons, the most the points view draws as icons.
+const CASES = [
+  { name: "points", mode: "points", n: N },
+  { name: "heatmap", mode: "heatmap", n: N },
+  { name: "hexagons", mode: "hexagons", n: N },
+  { name: "icons-20k", mode: "points", n: 20_000 },
+] as const;
+
+for (const { name, mode, n } of CASES) {
+  test(`${n.toLocaleString()} aircraft as ${name} keep drawing`, async ({ page }, info) => {
     test.setTimeout(120_000);
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(`/bench?n=${N}&mode=${mode}&seconds=8`);
+    await page.goto(`/bench?n=${n}&mode=${mode}&seconds=8`);
     const bench = page.getByTestId("bench");
     await expect(bench).toHaveAttribute("data-done", "true", { timeout: 100_000 });
-    const read = async (name: string) => Number(await bench.getAttribute(`data-${name}`));
+    const read = async (attr: string) => Number(await bench.getAttribute(`data-${attr}`));
     const result = {
       fps: await read("fps"),
       p50Ms: await read("p50-ms"),
@@ -34,9 +43,9 @@ for (const mode of ["points", "heatmap", "hexagons"] as const) {
       worstMs: await read("worst-ms"),
       frames: await read("frames"),
     };
-    results[mode] = result;
-    info.annotations.push({ type: "bench", description: `${mode}: ${JSON.stringify(result)}` });
-    await page.screenshot({ path: info.outputPath(`bench-${mode}.png`) });
+    results[name] = result;
+    info.annotations.push({ type: "bench", description: `${name}: ${JSON.stringify(result)}` });
+    await page.screenshot({ path: info.outputPath(`bench-${name}.png`) });
     expect(errors).toEqual([]);
     expect(await bench.getAttribute("data-error")).toBeNull();
     expect(result.frames).toBeGreaterThanOrEqual(2);
