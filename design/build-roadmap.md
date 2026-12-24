@@ -967,8 +967,16 @@ Audit rows also record the caller's IP address and browser (user agent,
 trimmed to 512 characters); both are hashed when present, and left out of the
 hash when unknown, so earlier rows still verify.
 
-Part 2, open: Auth.js sign-in (the magic link needs a mail server account)
-and Cerbos policies in place of the in-code role table.
+Cerbos (done): access decisions come from Cerbos policies in
+`infra/cerbos/policies/` (`classified`: which classification codes each role
+reads; `audit_log`: who reads and verifies the log), served by a Cerbos PDP
+(`cerbos/cerbos:0.58.0`) that `make up` starts and the API asks over HTTP
+(`CERBOS_URL`, `apps/api/src/security/authz.ts`), caching per role for 30 s
+and failing closed. The policies carry their own tests (`make cerbos/test`,
+run in CI), and a CI test against a real PDP checks that the API's built-in
+role table (kept for unit tests and a Cerbos-less dev API) decides the same.
+
+Part 2, open: Auth.js sign-in (the magic link needs a mail server account).
 
 **Goal:** Roles, immutable audit log, field-level classification.
 

@@ -18,7 +18,12 @@ export type Role = (typeof ROLES)[number];
 export const ROLE_HEADER = "x-idrisi-role";
 export const ACTOR_HEADER = "x-idrisi-actor";
 
-/** Clearance per role. Analysts stop below SECRET; auditors read the log, not intelligence. */
+/**
+ * Clearance per role. Analysts stop below SECRET; auditors read the log, not
+ * intelligence. Cerbos decides in a running stack (`infra/cerbos/policies/`,
+ * see `authz.ts`); this table is the built-in copy for tests and a dev API
+ * without Cerbos, and a test against Cerbos keeps the two in agreement.
+ */
 export const ROLE_CLEARANCE: Readonly<Record<Role, string>> = {
   analyst: "CONFIDENTIAL",
   operator: "SECRET",
@@ -73,4 +78,12 @@ export function viewerFromHeaders(
     isRole(role) ? role : settings.defaultRole,
     actor && ACTOR_PATTERN.test(actor) ? `dev:${actor}` : "dev",
   );
+}
+
+/** The viewer with what `authorizer` (Cerbos in a running stack) allows its role to read. */
+export async function resolveViewer(
+  viewer: Viewer,
+  authorizer: { readable(role: Role): Promise<readonly string[]> },
+): Promise<Viewer> {
+  return { ...viewer, readable: await authorizer.readable(viewer.role) };
 }

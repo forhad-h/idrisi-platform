@@ -1,0 +1,60 @@
+# Run by `make cerbos/test` (cerbos compile) and in CI.
+name: AccessTestSuite
+principals:
+  analyst: { id: analyst-1, roles: ["analyst"] }
+  operator: { id: operator-1, roles: ["operator"] }
+  admin: { id: admin-1, roles: ["admin"] }
+  auditor: { id: auditor-1, roles: ["auditor"] }
+  stranger: { id: stranger-1, roles: ["viewer"] }
+resources:
+  unclassified: { kind: classified, id: UNCLASSIFIED, attr: { classification: UNCLASSIFIED } }
+  cui: { kind: classified, id: CUI, attr: { classification: CUI } }
+  confidential: { kind: classified, id: CONFIDENTIAL, attr: { classification: CONFIDENTIAL } }
+  secret: { kind: classified, id: SECRET, attr: { classification: SECRET } }
+  top_secret: { kind: classified, id: TOP_SECRET, attr: { classification: TOP_SECRET } }
+  log: { kind: audit_log, id: chain }
+tests:
+  - name: no read up
+    input:
+      principals: [analyst, operator, admin, auditor, stranger]
+      resources: [unclassified, confidential, secret, top_secret]
+      actions: [read]
+    expected:
+      - { principal: analyst, resource: unclassified, actions: { read: EFFECT_ALLOW } }
+      - { principal: analyst, resource: confidential, actions: { read: EFFECT_ALLOW } }
+      - { principal: analyst, resource: secret, actions: { read: EFFECT_DENY } }
+      - { principal: analyst, resource: top_secret, actions: { read: EFFECT_DENY } }
+      - { principal: operator, resource: unclassified, actions: { read: EFFECT_ALLOW } }
+      - { principal: operator, resource: confidential, actions: { read: EFFECT_ALLOW } }
+      - { principal: operator, resource: secret, actions: { read: EFFECT_ALLOW } }
+      - { principal: operator, resource: top_secret, actions: { read: EFFECT_DENY } }
+      - { principal: admin, resource: unclassified, actions: { read: EFFECT_ALLOW } }
+      - { principal: admin, resource: confidential, actions: { read: EFFECT_ALLOW } }
+      - { principal: admin, resource: secret, actions: { read: EFFECT_ALLOW } }
+      - { principal: admin, resource: top_secret, actions: { read: EFFECT_ALLOW } }
+      - { principal: auditor, resource: unclassified, actions: { read: EFFECT_ALLOW } }
+      - { principal: auditor, resource: confidential, actions: { read: EFFECT_DENY } }
+      - { principal: auditor, resource: secret, actions: { read: EFFECT_DENY } }
+      - { principal: auditor, resource: top_secret, actions: { read: EFFECT_DENY } }
+      - { principal: stranger, resource: unclassified, actions: { read: EFFECT_DENY } }
+      - { principal: stranger, resource: confidential, actions: { read: EFFECT_DENY } }
+      - { principal: stranger, resource: secret, actions: { read: EFFECT_DENY } }
+      - { principal: stranger, resource: top_secret, actions: { read: EFFECT_DENY } }
+  - name: CUI sits between unclassified and confidential
+    input:
+      principals: [analyst, auditor]
+      resources: [cui]
+      actions: [read]
+    expected:
+      - { principal: analyst, resource: cui, actions: { read: EFFECT_ALLOW } }
+      - { principal: auditor, resource: cui, actions: { read: EFFECT_DENY } }
+  - name: only auditors and admins open the audit log
+    input:
+      principals: [analyst, operator, admin, auditor]
+      resources: [log]
+      actions: [read, verify]
+    expected:
+      - { principal: analyst, resource: log, actions: { read: EFFECT_DENY, verify: EFFECT_DENY } }
+      - { principal: operator, resource: log, actions: { read: EFFECT_DENY, verify: EFFECT_DENY } }
+      - { principal: admin, resource: log, actions: { read: EFFECT_ALLOW, verify: EFFECT_ALLOW } }
+      - { principal: auditor, resource: log, actions: { read: EFFECT_ALLOW, verify: EFFECT_ALLOW } }

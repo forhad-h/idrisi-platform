@@ -8,11 +8,12 @@
 import { z } from "zod";
 
 import { recentAudit, verifyAuditLog } from "../audit/log.js";
-import { AUDIT_READERS, ROLE_CLEARANCE } from "../security/roles.js";
-import { publicProcedure, roleProcedure, router } from "../trpc.js";
+import { highestClassification } from "bayt-al-hikma/classification";
+
+import { auditLogProcedure, publicProcedure, router } from "../trpc.js";
 
 export const auditRouter = router({
-  recent: roleProcedure(AUDIT_READERS)
+  recent: auditLogProcedure("read")
     .meta({ audit: { action: "read_audit_log", resourceType: "audit_log" } })
     .input(
       z
@@ -22,13 +23,15 @@ export const auditRouter = router({
     )
     .query(({ ctx, input }) => recentAudit(ctx.db, input?.limit ?? 50)),
 
-  verify: roleProcedure(AUDIT_READERS)
+  verify: auditLogProcedure("verify")
     .meta({ audit: { action: "verify_audit_log", resourceType: "audit_log" } })
     .query(({ ctx }) => verifyAuditLog(ctx.db)),
 
   whoami: publicProcedure.query(({ ctx }) => ({
     actor: ctx.viewer.actor,
     role: ctx.viewer.role,
-    clearance: ROLE_CLEARANCE[ctx.viewer.role],
+    clearance: ctx.viewer.readable.length > 0 ? highestClassification(ctx.viewer.readable) : null,
+    readable: ctx.viewer.readable,
+    decidedBy: ctx.authorizer.source,
   })),
 });

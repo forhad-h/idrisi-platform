@@ -15,6 +15,21 @@ x-app-env: &app-env
   REDIS_URL: redis://redis:6379
 
 services:
+  # Plan 16: the Cerbos policy decision point. The API asks it who may read
+  # what (infra/cerbos/policies); policy edits apply without a restart.
+  cerbos:
+    image: cerbos/cerbos:0.58.0
+    restart: unless-stopped
+    command: ["server", "--config=/config.yaml"]
+    volumes:
+      - ../infra/cerbos/config.yaml:/config.yaml:ro
+      - ../infra/cerbos/policies:/policies:ro
+    healthcheck:
+      test: ["CMD", "/cerbos", "healthcheck", "--config=/config.yaml"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   # Applies pending SQL migrations once, then exits. The worker and the API
   # start only after it succeeds, so they never see an old schema.
   migrate:
@@ -62,11 +77,14 @@ services:
       API_PORT: "4000"
       # The map (apps/web, `pnpm -F @idrisi/web dev`) calls the API from the browser.
       CORS_ORIGIN: ${IDRISI_WEB_ORIGIN:-http://localhost:3000}
+      CERBOS_URL: http://cerbos:3592
     ports:
       - "127.0.0.1:${IDRISI_API_PORT:-4000}:4000"
     depends_on:
       migrate:
         condition: service_completed_successfully
+      cerbos:
+        condition: service_healthy
       # The live feed (Plan 08) tails the worker's Redis Stream.
       redis:
         condition: service_healthy

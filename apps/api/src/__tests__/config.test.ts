@@ -12,9 +12,19 @@ describe("apiConfigFromEnv", () => {
       logLevel: "info",
       corsOrigins: [],
       viewers: { defaultRole: "analyst", devRoleSwitcher: false },
+      cerbosUrl: null,
       db: { connectionString: DATABASE_URL, max: 10 },
       realtime: { redisUrl: null, stream: "idrisi.tracks", alertsStream: "idrisi.alerts" },
     });
+  });
+
+  it("reads the Cerbos address and refuses a bad one", () => {
+    expect(apiConfigFromEnv({ DATABASE_URL, CERBOS_URL: "http://cerbos:3592" }).cerbosUrl).toBe(
+      "http://cerbos:3592",
+    );
+    expect(() => apiConfigFromEnv({ DATABASE_URL, CERBOS_URL: "cerbos:3592" })).toThrow(
+      /CERBOS_URL/,
+    );
   });
 
   it("reads the default role and the dev role switcher (Plan 16)", () => {

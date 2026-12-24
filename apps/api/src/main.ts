@@ -9,6 +9,7 @@ import { telemetrySettingsFromEnv } from "bayt-al-hikma/telemetry";
 import { startTelemetry } from "bayt-al-hikma/telemetry-node";
 import { Redis } from "ioredis";
 
+import { builtInAuthorizer, cerbosAuthorizer } from "./security/authz.js";
 import { ApiConfigError, apiConfigFromEnv } from "./config.js";
 import { DbConfigError, createDbPool } from "./db/client.js";
 import { AlertHub, TrackHub } from "./realtime/hub.js";
@@ -47,11 +48,14 @@ async function main(): Promise<void> {
   const db = createDbPool(config.db);
   const hub = new TrackHub();
   const alerts = new AlertHub();
+  // Plan 16: Cerbos decides who reads what; without it, the built-in role table.
+  const authorizer = config.cerbosUrl ? cerbosAuthorizer(config.cerbosUrl) : builtInAuthorizer;
   const app = await buildServer({
     db,
     logLevel: config.logLevel,
     corsOrigins: config.corsOrigins,
     viewers: config.viewers,
+    authorizer,
     ...(config.realtime.redisUrl ? { realtime: { hub, alerts } } : {}),
   });
 
@@ -84,6 +88,13 @@ async function main(): Promise<void> {
     );
   }
 
+  if (authorizer.source === "built-in") {
+    app.log.warn(
+      "CERBOS_URL not set: access decisions come from the built-in role table (dev only)",
+    );
+  } else {
+    app.log.info({ cerbos: config.cerbosUrl }, "access decisions from Cerbos");
+  }
   await app.listen({ host: config.host, port: config.port });
 
   let stopping = false;

@@ -1,0 +1,9 @@
+# The audit log (Plan 16): auditors and admins may read and verify it.
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: default
+  resource: audit_log
+  rules:
+    - actions: ["read", "verify"]
+      effect: EFFECT_ALLOW
+      roles: ["auditor", "admin"]

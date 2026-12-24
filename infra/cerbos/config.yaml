@@ -1,0 +1,12 @@
+# Cerbos policy decision point (Plan 16). Policies are read from disk; the
+# API asks over HTTP (CERBOS_URL, :3592).
+server:
+  httpListenAddr: ":3592"
+  grpcListenAddr: ":3593"
+storage:
+  driver: disk
+  disk:
+    directory: /policies
+    watchForChanges: true
+telemetry:
+  disabled: true

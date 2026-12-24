@@ -3,6 +3,7 @@ import { TRPCError, initTRPC } from "@trpc/server";
 
 import type { AuditOutcome, AuditSink } from "./audit/log.js";
 import type { Queryable } from "./db/client.js";
+import { builtInAuthorizer, type AuditAction, type Authorizer } from "./security/authz.js";
 import { viewerFor, type Role, type Viewer } from "./security/roles.js";
 
 export interface Context {
@@ -10,6 +11,8 @@ export interface Context {
   readonly db: Queryable;
   /** Who is asking, as which role (Plan 16). */
   readonly viewer: Viewer;
+  /** Access decisions (Cerbos in a running stack). */
+  readonly authorizer: Authorizer;
   /** Appends to the audit log; absent in unit tests with a stub database. */
   readonly audit?: AuditSink;
   /** The caller's address and browser, recorded in audit rows. */
@@ -27,7 +30,7 @@ export interface Meta {
 
 /** A context for scripts and tests: the default role, no audit sink. */
 export function plainContext(db: Queryable, role: Role = "analyst"): Context {
-  return { db, viewer: viewerFor(role) };
+  return { db, viewer: viewerFor(role), authorizer: builtInAuthorizer };
 }
 
 const t = initTRPC.context<Context>().meta<Meta>().create();
@@ -68,11 +71,14 @@ const audited = t.middleware(async ({ ctx, meta, type, path, getRawInput, next }
 export const router = t.router;
 export const publicProcedure = t.procedure.use(audited);
 
-/** Only the listed roles may call it; everyone else gets FORBIDDEN (and an audit row). */
-export function roleProcedure(roles: readonly Role[]) {
-  return publicProcedure.use(({ ctx, next }) => {
-    if (!roles.includes(ctx.viewer.role)) {
-      throw new TRPCError({ code: "FORBIDDEN", message: `Needs role: ${roles.join(" or ")}` });
+/** Only roles the authorizer allows this audit-log action; others get FORBIDDEN (and an audit row). */
+export function auditLogProcedure(action: AuditAction) {
+  return publicProcedure.use(async ({ ctx, next }) => {
+    if (!(await ctx.authorizer.canUseAuditLog(ctx.viewer.role, action))) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: `Your role may not ${action} the audit log`,
+      });
     }
     return next();
   });

@@ -16,7 +16,8 @@ OBS := $(COMPOSE) -f infra/docker-compose.observability.yml -f apps/docker-compo
 .DEFAULT_GOAL := help
 .PHONY: help install up down logs reset test e2e typecheck lint format \
 	infra/up infra/down infra/check db/psql db/migrate db/reset redis/cli \
-	obs/up obs/down obs/logs obs/reset obs/check obs/dashboards
+	obs/up obs/down obs/logs obs/reset obs/check obs/dashboards \
+	cerbos/test cerbos/up cerbos/down
 
 help: ## List the available targets
 	@grep -E '^[a-zA-Z0-9_/-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -85,6 +86,22 @@ obs/reset: ## Stop the telemetry stack and delete OpenObserve's stored data
 
 obs/check: ## With obs/up running, assert app telemetry reaches OpenObserve
 	scripts/observability-smoke.sh
+
+CERBOS_IMAGE := cerbos/cerbos:0.58.0
+
+cerbos/test: ## Compile the Cerbos access policies and run their tests
+	docker run --rm -v "$(CURDIR)/infra/cerbos/policies:/policies:ro" $(CERBOS_IMAGE) compile /policies
+
+cerbos/up: ## Start a standalone Cerbos PDP on :3592 (for the API's tests; make up runs its own)
+	docker rm -f idrisi-cerbos-dev >/dev/null 2>&1 || true
+	docker run -d --name idrisi-cerbos-dev -p 127.0.0.1:3592:3592 \
+		-v "$(CURDIR)/infra/cerbos/config.yaml:/config.yaml:ro" \
+		-v "$(CURDIR)/infra/cerbos/policies:/policies:ro" \
+		$(CERBOS_IMAGE) server --config=/config.yaml
+	for i in $$(seq 1 30); do docker exec idrisi-cerbos-dev /cerbos healthcheck --config=/config.yaml >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1
+
+cerbos/down: ## Stop the standalone Cerbos PDP
+	docker rm -f idrisi-cerbos-dev >/dev/null 2>&1 || true
 
 db/psql: ## Open psql in the running Postgres container
 	$(INFRA) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'

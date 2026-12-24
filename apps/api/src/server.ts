@@ -13,7 +13,8 @@ import Fastify, { LogController, type FastifyInstance } from "fastify";
 import { postgresAuditSink, type AuditSink } from "./audit/log.js";
 import type { Queryable } from "./db/client.js";
 import { databaseLabels, type LabelLookup } from "./security/labels.js";
-import { viewerFromHeaders, type ViewerSettings } from "./security/roles.js";
+import { builtInAuthorizer, type Authorizer } from "./security/authz.js";
+import { resolveViewer, viewerFromHeaders, type ViewerSettings } from "./security/roles.js";
 import { registerGateway } from "./realtime/gateway.js";
 import type { AlertHub, TrackHub } from "./realtime/hub.js";
 import { appRouter, type AppRouter } from "./routers/index.js";
@@ -23,6 +24,8 @@ export interface ServerOptions {
   /** Pino level, or false for no logs (tests). @default "info" */
   readonly logLevel?: "debug" | "info" | "warn" | "error" | false;
   readonly corsOrigins?: readonly string[];
+  /** Plan 16: access decisions. @default the built-in role table */
+  readonly authorizer?: Authorizer;
   /** Plan 16: who requests run as. @default analyst, no dev role switcher */
   readonly viewers?: ViewerSettings;
   /**
@@ -132,6 +135,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   }
 
   const viewers = options.viewers ?? { defaultRole: "analyst", devRoleSwitcher: false };
+  const authorizer = options.authorizer ?? builtInAuthorizer;
   if (options.realtime) {
     await registerGateway(app, {
       hub: options.realtime.hub,
@@ -139,6 +143,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       allowedOrigins: options.corsOrigins ?? [],
       ...(options.realtime.heartbeatMs ? { heartbeatMs: options.realtime.heartbeatMs } : {}),
       viewers,
+      authorizer,
       labels: options.realtime.labels ?? databaseLabels(options.db),
     });
   }
@@ -164,9 +169,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     prefix: "/trpc",
     trpcOptions: {
       router: appRouter,
-      createContext: ({ req }) => ({
+      createContext: async ({ req }) => ({
         db: options.db,
-        viewer: viewerFromHeaders(req.headers, viewers),
+        authorizer,
+        viewer: await resolveViewer(viewerFromHeaders(req.headers, viewers), authorizer),
         client: { ip: req.ip || null, userAgent: req.headers["user-agent"] ?? null },
         ...(audit ? { audit } : {}),
       }),
