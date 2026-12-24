@@ -520,7 +520,13 @@ keeps working.
 
 Gaps: OpenObserve's image has no shell, so it has no Compose healthcheck
 (readiness is polled from the host on the Collector's `:13133`); no
-dashboards or alert rules are exported to `infra/observability/` yet.
+OpenObserve alert rules yet.
+
+Dashboards: `infra/observability/dashboards/idrisi-overview.json` (API
+requests and p95 latency, worker polls and errors, database warnings and
+latest log lines), imported by `make obs/up` through
+`scripts/observability-dashboards.mjs`; CI imports it and runs every panel's
+SQL against OpenObserve.
 
 **Goal:** Stand up the stack that receives Plan 06's telemetry, with
 healthchecks, persistent volumes, proper secrets handling, and the OTel

@@ -142,6 +142,8 @@ jobs:
         run: make obs/up
       - name: Telemetry reaches OpenObserve (API and worker traces, a browser span, metrics)
         run: make obs/check
+      - name: Saved dashboards import and every panel query runs
+        run: make obs/dashboards
       - name: Container logs
         if: always()
         run: |

@@ -16,7 +16,7 @@ OBS := $(COMPOSE) -f infra/docker-compose.observability.yml -f apps/docker-compo
 .DEFAULT_GOAL := help
 .PHONY: help install up down logs reset test e2e typecheck lint format \
 	infra/up infra/down infra/check db/psql db/migrate db/reset redis/cli \
-	obs/up obs/down obs/logs obs/reset obs/check
+	obs/up obs/down obs/logs obs/reset obs/check obs/dashboards
 
 help: ## List the available targets
 	@grep -E '^[a-zA-Z0-9_/-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -66,8 +66,12 @@ infra/down: ## Stop the data plane (keeps volumes)
 infra/check: ## Start a throwaway data plane, assert versions and health, tear it down
 	scripts/check-infra.sh
 
-obs/up: ## Start every stack plus the telemetry stack (Collector, OpenObserve on :5080)
+obs/up: ## Start every stack plus the telemetry stack (Collector, OpenObserve on :5080), with dashboards
 	$(OBS) up -d --wait --build
+	node scripts/observability-dashboards.mjs
+
+obs/dashboards: ## (Re)import the saved OpenObserve dashboards and check every panel query runs
+	node scripts/observability-dashboards.mjs --verify
 
 obs/down: ## Stop every stack, telemetry included (keeps volumes)
 	$(OBS) down

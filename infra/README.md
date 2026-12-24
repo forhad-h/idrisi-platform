@@ -107,6 +107,7 @@ with `CHECK_INFRA_POSTGIS` / `CHECK_INFRA_TIMESCALEDB` (prefix match).
 ```sh
 make obs/up      # every stack plus the OTel Collector and OpenObserve; apps export to the Collector
 make obs/check   # assert API and worker traces, a browser span and metrics reach OpenObserve
+make obs/dashboards  # re-import the saved dashboards and check each panel's query runs
 make obs/logs    # follow the Collector and OpenObserve
 make obs/reset   # stop both and delete OpenObserve's data
 ```
@@ -123,3 +124,9 @@ Under `make obs/up`, Postgres and Redis also forward their logs to the
 Collector (Docker's fluentd driver, port `24224`); in OpenObserve they are
 the `idrisi-postgres` and `idrisi-redis` services. `docker compose logs`
 still shows them. `otel/collector.prod.yaml` is a stub for Plan 17.
+
+Saved dashboards live in [`observability/dashboards/`](observability/dashboards/)
+as OpenObserve JSON; `make obs/up` imports them (replacing same-titled ones).
+"al-Idrisi overview" shows API requests and p95 latency, worker polls and
+errors, and Postgres and Redis warnings and latest log lines. To change one,
+edit it in the OpenObserve UI, export it, and replace the file.
