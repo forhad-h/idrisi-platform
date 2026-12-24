@@ -167,6 +167,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       createContext: ({ req }) => ({
         db: options.db,
         viewer: viewerFromHeaders(req.headers, viewers),
+        client: { ip: req.ip || null, userAgent: req.headers["user-agent"] ?? null },
         ...(audit ? { audit } : {}),
       }),
       onError({ error, path }) {

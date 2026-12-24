@@ -97,6 +97,13 @@ describe.skipIf(!url)("audit log + classification (throwaway schema)", { timeout
     expect(await verifyAuditLog(pool)).toEqual({ ok: true, count: 3 });
   });
 
+  it("records the caller's address and browser in each row", async () => {
+    const { rows } = await pool.query<{ ip: string | null; ua: string | null }>(
+      "SELECT host(ip_address) AS ip, user_agent AS ua FROM audit_log ORDER BY seq LIMIT 1",
+    );
+    expect(rows[0]).toEqual({ ip: "127.0.0.1", ua: "lightMyRequest" });
+  });
+
   it("lets auditors read and verify the log, and no one else", async () => {
     expect((await call("audit.verify", "analyst")).status).toBe(403);
     const verify = await call<{ ok: boolean; count: number }>("audit.verify", "auditor");

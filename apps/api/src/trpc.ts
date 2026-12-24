@@ -12,6 +12,8 @@ export interface Context {
   readonly viewer: Viewer;
   /** Appends to the audit log; absent in unit tests with a stub database. */
   readonly audit?: AuditSink;
+  /** The caller's address and browser, recorded in audit rows. */
+  readonly client?: { readonly ip: string | null; readonly userAgent: string | null };
 }
 
 /** Per-procedure settings. */
@@ -57,6 +59,8 @@ const audited = t.middleware(async ({ ctx, meta, type, path, getRawInput, next }
     resourceType: spec.resourceType ?? null,
     resourceId: resourceIdOf(input),
     outcome: result.ok ? "ok" : outcomeOf(result.error),
+    ip: ctx.client?.ip ?? null,
+    userAgent: ctx.client?.userAgent ?? null,
   });
   return result;
 });

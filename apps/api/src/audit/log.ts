@@ -26,6 +26,9 @@ export interface AuditEvent {
   readonly resourceId?: string | null;
   readonly outcome: AuditOutcome;
   readonly details?: Readonly<Record<string, unknown>> | null;
+  /** The caller's address and browser, when known. */
+  readonly ip?: string | null;
+  readonly userAgent?: string | null;
 }
 
 /** Writes one event to the chain. */
@@ -44,7 +47,15 @@ export interface AuditRecord {
   readonly resource_id: string | null;
   readonly outcome: string | null;
   readonly details: Readonly<Record<string, unknown>> | null;
+  /**
+   * Present only when known, so rows written before these were recorded
+   * still hash the same.
+   */
+  readonly ip_address?: string;
+  readonly user_agent?: string;
 }
+
+const USER_AGENT_MAX = 512;
 
 export function toAuditRecord(event: AuditEvent, id: string, ts: Date): AuditRecord {
   const rawId = event.resourceId ?? null;
@@ -63,6 +74,8 @@ export function toAuditRecord(event: AuditEvent, id: string, ts: Date): AuditRec
     resource_id: resourceId,
     outcome: event.outcome,
     details: details && Object.keys(details).length > 0 ? details : null,
+    ...(event.ip ? { ip_address: event.ip } : {}),
+    ...(event.userAgent ? { user_agent: event.userAgent.slice(0, USER_AGENT_MAX) } : {}),
   };
 }
 
@@ -77,12 +90,21 @@ export function postgresAuditSink(pool: Pick<pg.Pool, "connect">): AuditSink {
         "SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1",
       );
       const prevHash = prev.rows[0]?.hash ?? null;
-      const record = toAuditRecord(event, randomUUID(), new Date());
+      // Store the address as Postgres prints it, so it reads back identically.
+      let ip: string | null = null;
+      if (event.ip) {
+        const parsed = await client
+          .query<{ ip: string }>("SELECT host($1::inet) AS ip", [event.ip])
+          .catch(() => null);
+        ip = parsed?.rows[0]?.ip ?? null;
+      }
+      const record = toAuditRecord({ ...event, ip }, randomUUID(), new Date());
       const hash = await auditHash(prevHash, { ...record });
       await client.query(
         `INSERT INTO audit_log
-           (id, ts, actor, role, action, resource_type, resource_id, outcome, details, prev_hash, hash)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+           (id, ts, actor, role, action, resource_type, resource_id, outcome, details,
+            ip_address, user_agent, prev_hash, hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
         [
           record.id,
           record.ts,
@@ -93,6 +115,8 @@ export function postgresAuditSink(pool: Pick<pg.Pool, "connect">): AuditSink {
           record.resource_id,
           record.outcome,
           record.details === null ? null : JSON.stringify(record.details),
+          record.ip_address ?? null,
+          record.user_agent ?? null,
           prevHash,
           hash,
         ],
@@ -117,13 +141,15 @@ interface AuditSqlRow {
   resource_id: string | null;
   outcome: string | null;
   details: Record<string, unknown> | null;
+  ip_address: string | null;
+  user_agent: string | null;
   prev_hash: string | null;
   hash: string;
   seq: string;
 }
 
 const SELECT_ROWS = `SELECT id, ts, actor, role, action, resource_type, resource_id, outcome,
-  details, prev_hash, hash, seq FROM audit_log`;
+  details, host(ip_address) AS ip_address, user_agent, prev_hash, hash, seq FROM audit_log`;
 
 function fromRow(row: AuditSqlRow): AuditRecord {
   return {
@@ -136,6 +162,8 @@ function fromRow(row: AuditSqlRow): AuditRecord {
     resource_id: row.resource_id,
     outcome: row.outcome,
     details: row.details,
+    ...(row.ip_address !== null ? { ip_address: row.ip_address } : {}),
+    ...(row.user_agent !== null ? { user_agent: row.user_agent } : {}),
   };
 }
 
