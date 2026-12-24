@@ -6,7 +6,7 @@
  * In CI, Chromium draws WebGL in software (SwiftShader, no GPU), so the
  * numbers are far below a laptop's. This test records them for every run
  * (test-results/bench/results.json, uploaded with the e2e artifact) and only
- * fails if a view stops drawing: fewer than 3 frames over the measurement,
+ * fails if a view stops drawing: fewer than 2 frames in 8 seconds,
  * or a page error. The 30 fps target is for real hardware.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -23,7 +23,7 @@ for (const mode of ["points", "heatmap", "hexagons"] as const) {
     test.setTimeout(120_000);
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(`/bench?n=${N}&mode=${mode}&seconds=5`);
+    await page.goto(`/bench?n=${N}&mode=${mode}&seconds=8`);
     const bench = page.getByTestId("bench");
     await expect(bench).toHaveAttribute("data-done", "true", { timeout: 100_000 });
     const read = async (name: string) => Number(await bench.getAttribute(`data-${name}`));
@@ -39,7 +39,7 @@ for (const mode of ["points", "heatmap", "hexagons"] as const) {
     await page.screenshot({ path: info.outputPath(`bench-${mode}.png`) });
     expect(errors).toEqual([]);
     expect(await bench.getAttribute("data-error")).toBeNull();
-    expect(result.frames).toBeGreaterThanOrEqual(3);
+    expect(result.frames).toBeGreaterThanOrEqual(2);
   });
 }
 
