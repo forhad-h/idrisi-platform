@@ -897,7 +897,12 @@ frame gaps; `e2e/bench.e2e.ts` runs 100,000 aircraft in each view in CI and
 records fps and p95/worst frame times in `test-results/bench/results.json`
 (the e2e artifact). CI draws in software (no GPU; first run: points 0.1 fps,
 heatmap 1.5, hexagons 0.8), so it only fails if a view stops drawing; the 30
-fps target still needs a run on real hardware. Not done: pixel-level visual regression (the CI
+fps target still needs a run on real hardware. The points view then got
+faster (Dec 25, `lib/aircraftLayer.ts`): positions, headings, colours and sizes
+go to deck.gl as packed typed arrays filled in one loop instead of a
+JavaScript call per aircraft per attribute, and above 20,000 aircraft the
+heading icons give way to dots (ScatterplotLayer); the benchmark adds a
+20,000-icon case. Not done: pixel-level visual regression (the CI
 browser draws WebGL in software, so screenshots differ run to run) and the
 100K-track 30 fps benchmark, which needs a real GPU.
 

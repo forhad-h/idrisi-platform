@@ -1,7 +1,7 @@
 "use client";
 
 import type { PickingInfo } from "@deck.gl/core";
-import { IconLayer, PathLayer, PolygonLayer, ScatterplotLayer } from "@deck.gl/layers";
+import { PathLayer, PolygonLayer, ScatterplotLayer } from "@deck.gl/layers";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import {
   ALTITUDE_COLOR_STOPS,
@@ -33,6 +33,7 @@ import {
   quakeWeight,
   type DensityMode,
 } from "../lib/density";
+import { aircraftLayer, fillAircraftBuffers } from "../lib/aircraftLayer";
 import { AircraftFeed } from "../lib/feed";
 import { VIEW_AS_ROLES, getViewAs, isViewAsRole, setViewAs } from "../lib/viewAs";
 import { withNewAlert, withoutAlert, withoutToast, type AlertsState } from "../lib/alerts";
@@ -52,7 +53,6 @@ import { alertsApi, feedApi, geofenceApi, playbackApi } from "../lib/trpc";
 import { AlertList, AlertToasts } from "./Alerts";
 import { GeofencePanel } from "./GeofencePanel";
 import { PlaybackPanel, WINDOWS } from "./PlaybackPanel";
-import { AIRCRAFT_ICON } from "./icon";
 
 /** Copied into public/ by scripts/copy-maplibre-worker.mjs. */
 const WORKER_URL = "/vendor/maplibre-gl-worker.mjs";
@@ -195,6 +195,14 @@ export default function LiveMap({ config }: { config: MapConfig }) {
   );
   // In playback each aircraft's time is the playback time: no dead reckoning.
   const drawAt = replaying ? playT : now;
+  // The overlay's click and hover handlers are made once; they read the
+  // current aircraft list through this ref (the layer picks by index).
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const aircraftAt = useCallback(
+    (index: number): Aircraft | null => (index >= 0 ? (shownRef.current[index] ?? null) : null),
+    [],
+  );
 
   // Geofences (Plan 11): drawn by clicking corners on the map.
   const [fences] = useState(() => geofenceApi(config.apiUrl));
@@ -313,12 +321,18 @@ export default function LiveMap({ config }: { config: MapConfig }) {
           }
           return;
         }
-        setSelectedId(info.object && info.layer?.id === "aircraft" ? info.object.id : null);
+        // The aircraft layer is binary (lib/aircraftLayer.ts): it picks by index.
+        const plane = info.layer?.id === "aircraft" ? aircraftAt(info.index) : null;
+        setSelectedId(plane ? plane.id : null);
       },
       getTooltip: (info: PickingInfo<Aircraft | Quake>) => {
+        if (info.layer?.id === "aircraft") {
+          const plane = aircraftAt(info.index);
+          return plane ? { text: label(plane) } : null;
+        }
         if (!info.object) return null;
         if (info.layer?.id === "earthquakes") return { text: quakeLabel(info.object as Quake) };
-        return { text: label(info.object as Aircraft) };
+        return null;
       },
     });
     map.addControl(overlay);
@@ -397,27 +411,20 @@ export default function LiveMap({ config }: { config: MapConfig }) {
             hexRadiusM: 4_000,
             positionKey: drawAt,
           })
-        : new IconLayer<Aircraft>({
-            id: "aircraft",
-            data: showAircraft ? shown : [],
-            pickable: true,
-            // Flat on the map, so the heading stays true to north when the map rotates.
-            billboard: false,
-            sizeUnits: "pixels",
-            getIcon: () => AIRCRAFT_ICON,
-            getPosition: (a) => drawPosition(a, drawAt),
-            getAngle: (a) => -(a.headingDeg ?? 0),
-            getSize: (a) => (a.id === selectedId ? 32 : 22),
-            getColor: (a) =>
-              a.id === selectedId
+        : // Packed buffers, and dots above ICON_LIMIT (Plan 14): see lib/aircraftLayer.ts.
+          aircraftLayer(
+            fillAircraftBuffers(showAircraft ? shown.length : 0, (i, out) => {
+              const a = shown[i] as Aircraft;
+              const [lon, lat] = drawPosition(a, drawAt);
+              out.lon = lon;
+              out.lat = lat;
+              out.headingDeg = a.headingDeg ?? 0;
+              out.highlighted = a.id === selectedId;
+              out.color = out.highlighted
                 ? SELECTED_COLOR
-                : altitudeRgba(a.altitudeM, false, drawAt - a.ts > FADE_AFTER_MS ? 110 : 255),
-            updateTriggers: {
-              getPosition: [drawAt],
-              getColor: [drawAt, selectedId],
-              getSize: [selectedId],
-            },
-          }),
+                : altitudeRgba(a.altitudeM, false, drawAt - a.ts > FADE_AFTER_MS ? 110 : 255);
+            }),
+          ),
     ],
     [
       shown,

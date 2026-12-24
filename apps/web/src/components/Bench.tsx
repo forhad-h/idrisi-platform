@@ -7,7 +7,6 @@
  * the camera without stopping, and measures the gaps between animation frames.
  * Results land on the page as data attributes for `e2e/bench.e2e.ts`.
  */
-import { IconLayer } from "@deck.gl/layers";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import { altitudeRgba } from "bayt-al-hikma/format";
 import { Map as MapLibreMap, setWorkerUrl, type StyleSpecification } from "maplibre-gl";
@@ -20,8 +19,8 @@ import {
   type FrameStats,
   type SyntheticAircraft,
 } from "../lib/bench";
+import { aircraftLayer, fillAircraftBuffers } from "../lib/aircraftLayer";
 import { densityLayer, isDensityMode, type DensityMode } from "../lib/density";
-import { AIRCRAFT_ICON } from "./icon";
 
 const WORKER_URL = "/vendor/maplibre-gl-worker.mjs";
 const STYLE: StyleSpecification = {
@@ -44,18 +43,19 @@ function layerFor(mode: DensityMode, fleet: SyntheticAircraft[], t: number) {
       positionKey: t,
     });
   }
-  return new IconLayer<SyntheticAircraft>({
-    id: "aircraft",
-    data: fleet,
-    billboard: false,
-    sizeUnits: "pixels",
-    getIcon: () => AIRCRAFT_ICON,
-    getPosition,
-    getAngle: (a) => -a.headingDeg,
-    getSize: 22,
-    getColor: (a) => altitudeRgba(a.altitudeM, false, 255),
-    updateTriggers: { getPosition: [t] },
-  });
+  // The live map's own points layer: packed buffers, dots above ICON_LIMIT.
+  return aircraftLayer(
+    fillAircraftBuffers(fleet.length, (i, out) => {
+      const a = fleet[i] as SyntheticAircraft;
+      const [lon, lat] = positionAt(a, t);
+      out.lon = lon;
+      out.lat = lat;
+      out.headingDeg = a.headingDeg;
+      out.highlighted = false;
+      out.color = altitudeRgba(a.altitudeM, false, 255);
+    }),
+    { pickable: false },
+  );
 }
 
 export default function Bench() {
