@@ -963,9 +963,12 @@ byId, inside, occupancy, update, delete), rules and alerts (list, count,
 acknowledge) filter by clearance in SQL (`apps/api/src/db/readable.ts`); an
 alert is as classified as the higher of its entity and geofence.
 
-Part 2, open: Auth.js sign-in (the magic link needs a mail server account),
-Cerbos policies in place of the in-code role table, and recording IP and
-user agent.
+Audit rows also record the caller's IP address and browser (user agent,
+trimmed to 512 characters); both are hashed when present, and left out of the
+hash when unknown, so earlier rows still verify.
+
+Part 2, open: Auth.js sign-in (the magic link needs a mail server account)
+and Cerbos policies in place of the in-code role table.
 
 **Goal:** Roles, immutable audit log, field-level classification.
 
