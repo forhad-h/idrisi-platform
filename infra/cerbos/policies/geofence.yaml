@@ -1,0 +1,26 @@
+# Changing geofences (Plan 16): analysts, operators and admins may create,
+# update and delete them, but only at a classification they may read (no
+# writing a geofence above your own clearance). Auditors change nothing.
+# Reading is the `classified` policy's job.
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: default
+  resource: geofence
+  rules:
+    - actions: ["create", "update", "delete"]
+      effect: EFFECT_ALLOW
+      roles: ["admin"]
+
+    - actions: ["create", "update", "delete"]
+      effect: EFFECT_ALLOW
+      roles: ["operator"]
+      condition:
+        match:
+          expr: R.attr.classification in ["UNCLASSIFIED", "CUI", "CONFIDENTIAL", "SECRET"]
+
+    - actions: ["create", "update", "delete"]
+      effect: EFFECT_ALLOW
+      roles: ["analyst"]
+      condition:
+        match:
+          expr: R.attr.classification in ["UNCLASSIFIED", "CUI", "CONFIDENTIAL"]

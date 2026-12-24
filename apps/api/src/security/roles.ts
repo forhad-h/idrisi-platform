@@ -31,6 +31,9 @@ export const ROLE_CLEARANCE: Readonly<Record<Role, string>> = {
   auditor: "UNCLASSIFIED",
 };
 
+/** Roles that may change geofences (at or below their clearance), rules and alerts. */
+export const WRITERS: readonly Role[] = ["analyst", "operator", "admin"];
+
 /** Roles that may read and verify the audit log. */
 export const AUDIT_READERS: readonly Role[] = ["auditor", "admin"];
 
