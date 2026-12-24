@@ -796,7 +796,11 @@ with a benchmark, not a one-off script.
   not re-alert.
 - The dispatcher lives in the worker (`src/alerts/notify.ts`, next to the
   evaluator) rather than in `apps/api`: `log` and `webhook`; email later.
-  Notifications go out after the transaction commits.
+  Notifications go out after the transaction commits. The webhook is tested
+  end to end (`src/alerts/__tests__/webhook.integration.test.ts`): the
+  evaluator fires against a real schema and the notifier POSTs to a real
+  HTTP server on localhost; an endpoint that answers 500 or hangs past the
+  timeout is logged and never stops the evaluator.
 - Toasts come over the Plan 08 WebSocket (`{"type":"alert"}` messages from
   the `idrisi.alerts` stream). The map adds an *Alert on entry* switch per
   geofence, the open alert count and the list, and *Acknowledge*.
