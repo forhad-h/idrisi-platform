@@ -159,6 +159,26 @@ jobs:
         run: make obs/check
       - name: Saved dashboards import and every panel query runs
         run: make obs/dashboards
+      # The map in a real browser against this running stack (nothing mocked):
+      # real data, the live feed, the density views and playback, no page errors.
+      - name: Install Chromium for Playwright
+        run: pnpm -F @idrisi/web exec playwright install --with-deps chromium
+      - run: pnpm -F @idrisi/web build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+      - name: The map in a real browser against the real stack
+        run: pnpm -F @idrisi/web e2e:live
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+      - name: Real-browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: map-live-browser
+          path: |
+            apps/web/test-results-live/
+            apps/web/playwright-live-report/
+          if-no-files-found: ignore
       - name: Container logs
         if: always()
         run: |

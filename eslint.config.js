@@ -14,6 +14,8 @@ export default tseslint.config(
       "**/public/vendor/**",
       "**/playwright-report/**",
       "**/test-results/**",
+      "**/test-results-live/**",
+      "**/playwright-live-report/**",
     ],
   },
   js.configs.recommended,

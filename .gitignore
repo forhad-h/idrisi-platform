@@ -53,4 +53,6 @@ secrets/
 
 # Playwright
 playwright-report/
+playwright-live-report/
 test-results/
+test-results-live/
