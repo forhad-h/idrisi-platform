@@ -143,6 +143,13 @@ jobs:
           docker compose --project-name idrisi -f infra/docker-compose.yml -f apps/docker-compose.yml \
             logs --no-color --no-log-prefix worker | grep '"msg":"opensky fetch"' | tail -1
           echo "idrisi.tracks entries: $(docker compose --project-name idrisi -f infra/docker-compose.yml exec -T redis redis-cli XLEN idrisi.tracks)"
+      # The telemetry stack comes from bayt-al-hikma in node_modules.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: Start the telemetry stack (Plan 07)
         # Adds the OTel Collector and OpenObserve, and restarts the apps exporting to it.
         env:

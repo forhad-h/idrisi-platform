@@ -11,7 +11,11 @@ COMPOSE := docker compose --project-name idrisi $(foreach f,$(COMPOSE_FILES),-f 
 INFRA := docker compose --project-name idrisi -f infra/docker-compose.yml
 # Everything above plus the telemetry stack (Plan 07): OTel Collector and
 # OpenObserve, with the apps exporting to the Collector.
+# The stack itself comes from bayt-al-hikma (infra/observability/), so it needs
+# `pnpm install`; its dev login is in infra/observability.env.
 OBS := $(COMPOSE) -f infra/docker-compose.observability.yml -f apps/docker-compose.otel.yml
+OBS_DASHBOARDS := set -a && . infra/observability.env && set +a && \
+	node node_modules/bayt-al-hikma/infra/observability/dashboards.mjs infra/observability/dashboards
 
 .DEFAULT_GOAL := help
 .PHONY: help install up down logs reset test e2e typecheck lint format \
@@ -69,10 +73,10 @@ infra/check: ## Start a throwaway data plane, assert versions and health, tear i
 
 obs/up: ## Start every stack plus the telemetry stack (Collector, OpenObserve on :5080), with dashboards
 	$(OBS) up -d --wait --build
-	node scripts/observability-dashboards.mjs
+	$(OBS_DASHBOARDS)
 
 obs/dashboards: ## (Re)import the saved OpenObserve dashboards and check every panel query runs
-	node scripts/observability-dashboards.mjs --verify
+	$(OBS_DASHBOARDS) --verify
 
 obs/down: ## Stop every stack, telemetry included (keeps volumes)
 	$(OBS) down
@@ -82,7 +86,7 @@ obs/logs: ## Follow the Collector and OpenObserve logs
 
 obs/reset: ## Stop the telemetry stack and delete OpenObserve's stored data
 	$(OBS) rm -sf otel-collector openobserve
-	docker volume rm -f idrisi_idrisi-openobserve-data
+	docker volume rm -f idrisi_openobserve-data
 
 obs/check: ## With obs/up running, assert app telemetry reaches OpenObserve
 	scripts/observability-smoke.sh

@@ -1,79 +1,34 @@
 # al-Idrisi telemetry stack (Plan 07): the OpenTelemetry Collector and
-# OpenObserve. `make obs/up` starts it next to the data plane and the apps;
-# see infra/README.md.
+# OpenObserve, from the shared package (bayt-al-hikma 0.12,
+# infra/observability/), so every platform runs the same one. `make obs/up`
+# starts it next to the data plane and the apps; see infra/README.md.
 #
 # The apps and the map send OTLP to the Collector (:4318 HTTP, :4317 gRPC),
-# which forwards to OpenObserve. OpenObserve's UI is http://localhost:5080
-# (dev login below). Every value has a default, so no env file is needed.
+# which forwards to OpenObserve (UI http://localhost:5080). The dev login and
+# the log namespace are in infra/observability.env. The shared file lives in
+# node_modules, so run `pnpm install` first.
 
-name: idrisi
-
-x-openobserve-login: &openobserve-login
-  # Dev-only credentials. OpenObserve wants 8+ characters with upper and
-  # lower case, a digit and a symbol.
-  ZO_ROOT_USER_EMAIL: ${OPENOBSERVE_USER:-admin@idrisi.local}
-  ZO_ROOT_USER_PASSWORD: ${OPENOBSERVE_PASSWORD:-Idrisi-dev-2026!}
+include:
+  - path: ../node_modules/bayt-al-hikma/infra/observability/docker-compose.yml
+    env_file: observability.env
 
 # Postgres and Redis keep logging as usual (`docker compose logs` still works
-# through Docker's dual logging) and also forward each line to the Collector.
-# fluentd-async lets them start before the Collector is up.
-x-forward-logs: &forward-logs
-  driver: fluentd
-
+# through Docker's dual logging) and also forward each line to the Collector,
+# which names them after their tag. fluentd-async lets them start before the
+# Collector is up.
 services:
   postgres:
     logging:
-      <<: *forward-logs
+      driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:${IDRISI_FLUENT_PORT:-24224}
+        fluentd-address: 127.0.0.1:${OBS_FLUENT_PORT:-24224}
         fluentd-async: "true"
         tag: idrisi-postgres
 
   redis:
     logging:
-      <<: *forward-logs
+      driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:${IDRISI_FLUENT_PORT:-24224}
+        fluentd-address: 127.0.0.1:${OBS_FLUENT_PORT:-24224}
         fluentd-async: "true"
         tag: idrisi-redis
-
-  openobserve:
-    # Pinned; bump deliberately. Single node with local disk storage.
-    image: openobserve/openobserve:v1.3.0
-    restart: unless-stopped
-    environment:
-      <<: *openobserve-login
-      ZO_DATA_DIR: /data
-      ZO_TELEMETRY: "false"
-    ports:
-      - "127.0.0.1:${IDRISI_OPENOBSERVE_PORT:-5080}:5080"
-    volumes:
-      - idrisi-openobserve-data:/data
-    # The image has no shell or curl, so Compose can't probe it; the
-    # Collector's exporter retries until OpenObserve answers.
-
-  otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.167.0
-    restart: unless-stopped
-    command: ["--config=/etc/otelcol/config.yaml"]
-    environment:
-      OPENOBSERVE_URL: http://openobserve:5080
-      OPENOBSERVE_ORG: default
-      OPENOBSERVE_USER: ${OPENOBSERVE_USER:-admin@idrisi.local}
-      OPENOBSERVE_PASSWORD: ${OPENOBSERVE_PASSWORD:-Idrisi-dev-2026!}
-      WEB_ORIGIN: ${IDRISI_WEB_ORIGIN:-http://localhost:3000}
-    volumes:
-      - ./otel/collector.dev.yaml:/etc/otelcol/config.yaml:ro
-    ports:
-      - "127.0.0.1:${IDRISI_OTLP_HTTP_PORT:-4318}:4318"
-      - "127.0.0.1:${IDRISI_OTLP_GRPC_PORT:-4317}:4317"
-      - "127.0.0.1:${IDRISI_OTEL_METRICS_PORT:-8888}:8888"
-      - "127.0.0.1:${IDRISI_OTEL_HEALTH_PORT:-13133}:13133"
-      - "127.0.0.1:${IDRISI_FLUENT_PORT:-24224}:24224"
-    depends_on:
-      - openobserve
-    # The contrib image is distroless too, so readiness is checked from the
-    # host (scripts/observability-smoke.sh polls :13133).
-
-volumes:
-  idrisi-openobserve-data:
