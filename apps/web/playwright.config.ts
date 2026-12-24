@@ -43,6 +43,8 @@ export default defineConfig({
       NEXT_PUBLIC_MAP_CENTER: "-73.95,40.7",
       NEXT_PUBLIC_MAP_ZOOM: "9",
       NEXT_PUBLIC_ENABLE_ROLE_SWITCHER: "true",
+      // e2e/bench.e2e.ts drives /bench (Plan 14's rendering benchmark).
+      ENABLE_BENCH_PAGE: "true",
     },
   },
 });
