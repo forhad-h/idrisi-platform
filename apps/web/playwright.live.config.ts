@@ -1,0 +1,53 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// The map in a real browser against the real stack (`make up` first): the
+// API, the worker, Postgres, Redis and Cerbos all running, with live OpenSky
+// and USGS data. Unlike playwright.config.ts nothing is mocked. Runs the
+// production build on :3000, the origin the API's CORS and the live feed allow.
+const PORT = Number(process.env["LIVE_E2E_PORT"] ?? 3000);
+const API_URL = process.env["LIVE_API_URL"] ?? "http://localhost:4000";
+
+export default defineConfig({
+  testDir: "e2e-live",
+  testMatch: "**/*.live.ts",
+  timeout: 120_000,
+  retries: 0,
+  reporter: process.env["CI"]
+    ? [["list"], ["html", { open: "never", outputFolder: "playwright-live-report" }]]
+    : "list",
+  outputDir: "test-results-live",
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    viewport: { width: 1440, height: 900 },
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+  projects: [
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1440, height: 900 },
+        // SwiftShader gives headless Chromium WebGL2 without a GPU; deck.gl and MapLibre need it.
+        launchOptions: {
+          args: [
+            "--use-angle=swiftshader",
+            "--enable-unsafe-swiftshader",
+            "--ignore-gpu-blocklist",
+          ],
+        },
+      },
+    },
+  ],
+  webServer: {
+    command: `pnpm exec next start --port ${PORT}`,
+    url: `http://localhost:${PORT}/api/healthz`,
+    reuseExistingServer: !process.env["CI"],
+    timeout: 60_000,
+    env: {
+      NEXT_PUBLIC_API_URL: API_URL,
+      NEXT_PUBLIC_MAP_CENTER: "-73.95,40.7",
+      NEXT_PUBLIC_MAP_ZOOM: "5",
+    },
+  },
+});

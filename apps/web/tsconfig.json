@@ -16,6 +16,7 @@
     "next-env.d.ts",
     "src",
     "e2e",
+    "e2e-live",
     "*.ts",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"

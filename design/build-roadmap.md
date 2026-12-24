@@ -885,7 +885,12 @@ deck.gl's `HeatmapLayer`, hexagons its `HexagonLayer` (4 km cells for
 aircraft, 150 km for earthquakes), both on one cool-to-hot ramp; earthquakes
 weigh by magnitude (linear, M2 = 1, M6 = 5). Playwright switches every mode
 on both layers. The hexagon view is a user pick rather than switching on by
-itself below zoom 6. Not done: pixel-level visual regression (the CI
+itself below zoom 6. Real-browser check (Dec 24): the CI stack job also runs
+`pnpm -F @idrisi/web e2e:live` (`apps/web/e2e-live/`, `playwright.live.config.ts`):
+Chromium against the running stack with nothing mocked, waiting for real
+earthquakes, checking the live feed switches on, the heatmap and hexagon views
+and playback, failing on any uncaught page error, and uploading screenshots as
+the `map-live-browser` artifact. Not done: pixel-level visual regression (the CI
 browser draws WebGL in software, so screenshots differ run to run) and the
 100K-track 30 fps benchmark, which needs a real GPU.
 
