@@ -22,11 +22,16 @@ interface CollectorConfig {
   service: { extensions: string[]; pipelines: Record<string, Pipeline> };
 }
 
-const load = (name: string) =>
-  parse(readFileSync(join(import.meta.dirname, "..", name), "utf8")) as CollectorConfig;
+const load = (path: string) => parse(readFileSync(path, "utf8")) as CollectorConfig;
+const root = join(import.meta.dirname, "..", "..", "..");
 
-describe("collector.dev.yaml", () => {
-  const config = load("collector.dev.yaml");
+// Dev: the shared Collector config al-Idrisi runs (bayt-al-hikma 0.12,
+// infra/observability/collector.yaml), checked here so an update that drops a
+// pipeline al-Idrisi relies on fails this repo's CI.
+describe("shared collector.yaml (dev)", () => {
+  const config = load(
+    join(root, "node_modules", "bayt-al-hikma", "infra", "observability", "collector.yaml"),
+  );
 
   it("keeps its components", () => {
     expect({
@@ -90,7 +95,7 @@ describe("collector.dev.yaml", () => {
 });
 
 describe("collector.prod.yaml", () => {
-  const config = load("collector.prod.yaml");
+  const config = load(join(root, "infra", "otel", "collector.prod.yaml"));
 
   it("has the same pipelines as dev, so Plan 17 only swaps the exporter", () => {
     expect(Object.keys(config.service.pipelines).sort()).toEqual(["logs", "metrics", "traces"]);

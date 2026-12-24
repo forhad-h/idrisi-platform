@@ -1,5 +1,6 @@
 # OpenTelemetry Collector, production config: a stub until Plan 17 picks
-# the hosting. Same receivers, processors and pipelines as collector.dev.yaml;
+# the hosting. Same receivers, processors and pipelines as the shared dev config
+# (bayt-al-hikma infra/observability/collector.yaml);
 # Plan 17 fills in the exporter (endpoint, TLS, credentials from secrets) and
 # drops the browser CORS rule in favour of the real web origin.
 #

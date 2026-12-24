@@ -29,6 +29,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.8
+      bayt-al-hikma:
+        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz
+        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz(@opentelemetry/context-async-hooks@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0))
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -93,8 +96,8 @@ importers:
         specifier: ^11.37.2
         version: 11.37.2(fastify@5.12.10)(next@16.5.3(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@6.0.3)
       bayt-al-hikma:
-        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.9.0/bayt-al-hikma-0.9.0.tgz
-        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.9.0/bayt-al-hikma-0.9.0.tgz(@opentelemetry/context-async-hooks@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0))
+        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz
+        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz(@opentelemetry/context-async-hooks@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0))
       fastify:
         specifier: ^5.12.10
         version: 5.12.10
@@ -157,8 +160,8 @@ importers:
         specifier: ^11.37.2
         version: 11.37.2(@trpc/server@11.37.2(fastify@5.12.10)(next@16.5.3(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@6.0.3))(typescript@6.0.3)
       bayt-al-hikma:
-        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.9.0/bayt-al-hikma-0.9.0.tgz
-        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.9.0/bayt-al-hikma-0.9.0.tgz(@opentelemetry/context-async-hooks@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0))
+        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz
+        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz(@opentelemetry/context-async-hooks@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0))
       maplibre-gl:
         specifier: ^6.23.0
         version: 6.23.1(@types/react@19.3.4)(react@19.3.1)
@@ -230,8 +233,8 @@ importers:
         specifier: 3.2.0
         version: 3.2.0(@opentelemetry/api@1.10.0)
       bayt-al-hikma:
-        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.9.0/bayt-al-hikma-0.9.0.tgz
-        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.9.0/bayt-al-hikma-0.9.0.tgz(@opentelemetry/context-async-hooks@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0))
+        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz
+        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz(@opentelemetry/context-async-hooks@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0))
       bullmq:
         specifier: ^6.7.16
         version: 6.7.16(ioredis@6.2.0)(pg@8.23.1)
@@ -261,8 +264,8 @@ importers:
         specifier: ~1.10.0
         version: 1.10.0
       bayt-al-hikma:
-        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.9.0/bayt-al-hikma-0.9.0.tgz
-        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.9.0/bayt-al-hikma-0.9.0.tgz(@opentelemetry/context-async-hooks@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0))
+        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz
+        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz(@opentelemetry/context-async-hooks@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0))
       postgres:
         specifier: ^4.3.0
         version: 4.3.0
@@ -286,8 +289,8 @@ importers:
   packages/shared:
     dependencies:
       bayt-al-hikma:
-        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.9.0/bayt-al-hikma-0.9.0.tgz
-        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.9.0/bayt-al-hikma-0.9.0.tgz(@opentelemetry/context-async-hooks@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0))
+        specifier: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz
+        version: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz(@opentelemetry/context-async-hooks@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0))
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -1405,11 +1408,12 @@ packages:
     engines: {node: '>=6.0.0'}
     hasBin: true
 
-  bayt-al-hikma@https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.9.0/bayt-al-hikma-0.9.0.tgz:
-    resolution: {integrity: sha512-pjkhfrqJ7zg8DFQOlA3sqxvuIR6WI5hGua9MWBwKYogLlY11wVLiWmmEGOxLfosQ/NaJwSXiyB+/CVDGdqbwNQ==, tarball: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.9.0/bayt-al-hikma-0.9.0.tgz}
-    version: 0.9.0
+  bayt-al-hikma@https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz:
+    resolution: {integrity: sha512-ZEhJUEZALzhj9ce7egp/RCx4L4a1zKJFCphLQR6/n4EslHQrlDilJcXEeMJZP0UPNdzUeunD8y9d0v/QLM9YbQ==, tarball: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz}
+    version: 0.12.0
     engines: {node: '>=22.12.0'}
     peerDependencies:
+      '@automerge/automerge': ^3.6.0
       '@opentelemetry/context-async-hooks': 3.2.0
       '@opentelemetry/exporter-metrics-otlp-http': 0.303.0
       '@opentelemetry/exporter-trace-otlp-http': 0.303.0
@@ -1417,6 +1421,8 @@ packages:
       '@opentelemetry/sdk-metrics': 3.2.0
       '@opentelemetry/sdk-trace': 3.2.0
     peerDependenciesMeta:
+      '@automerge/automerge':
+        optional: true
       '@opentelemetry/context-async-hooks':
         optional: true
       '@opentelemetry/exporter-metrics-otlp-http':
@@ -3346,7 +3352,7 @@ snapshots:
 
   baseline-browser-mapping@2.11.46: {}
 
-  bayt-al-hikma@https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.9.0/bayt-al-hikma-0.9.0.tgz(@opentelemetry/context-async-hooks@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0)):
+  bayt-al-hikma@https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.12.0/bayt-al-hikma-0.12.0.tgz(@opentelemetry/context-async-hooks@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.303.0(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0)):
     dependencies:
       '@opentelemetry/api': 1.10.0
       h3-js: 4.5.0

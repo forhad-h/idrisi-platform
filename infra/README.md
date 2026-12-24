@@ -112,21 +112,25 @@ make obs/logs    # follow the Collector and OpenObserve
 make obs/reset   # stop both and delete OpenObserve's data
 ```
 
-The apps and the map speak OTLP to the Collector only (`:4318` HTTP,
-`:4317` gRPC); [`otel/collector.dev.yaml`](otel/collector.dev.yaml) is the
-one place that names the backend. OpenObserve's UI is http://localhost:5080,
-dev login `admin@idrisi.local` / `Idrisi-dev-2026!` (override with
-`OPENOBSERVE_USER` / `OPENOBSERVE_PASSWORD`). The Collector's own metrics
-are on http://localhost:8888/metrics. For browser spans, run the map with
+The stack is the shared one from bayt-al-hikma (`infra/observability/` in the
+package, included by [`docker-compose.observability.yml`](docker-compose.observability.yml)),
+so run `pnpm install` first; its Collector config is the one place that names
+the backend. The apps and the map speak OTLP to the Collector only (`:4318`
+HTTP, `:4317` gRPC). OpenObserve's UI is http://localhost:5080, dev login in
+[`observability.env`](observability.env) (`admin@idrisi.local` /
+`Idrisi-dev-2026!`). Ports can move with the `OBS_*_PORT` variables. The
+Collector's own metrics are on http://localhost:8888/metrics. For browser
+spans, run the map with
 `NEXT_PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318`; the
-Collector allows `IDRISI_WEB_ORIGIN` (default `http://localhost:3000`).
+Collector allows `OBS_WEB_ORIGIN` (default `http://localhost:3000`).
 Under `make obs/up`, Postgres and Redis also forward their logs to the
 Collector (Docker's fluentd driver, port `24224`); in OpenObserve they are
 the `idrisi-postgres` and `idrisi-redis` services. `docker compose logs`
 still shows them. `otel/collector.prod.yaml` is a stub for Plan 17.
 
 Saved dashboards live in [`observability/dashboards/`](observability/dashboards/)
-as OpenObserve JSON; `make obs/up` imports them (replacing same-titled ones).
+as OpenObserve JSON; `make obs/up` imports them with the shared importer
+(`bayt-al-hikma/infra/observability/dashboards.mjs`, replacing same-titled ones).
 "al-Idrisi overview" shows API requests and p95 latency, worker polls and
 errors, and Postgres and Redis warnings and latest log lines. To change one,
 edit it in the OpenObserve UI, export it, and replace the file.
