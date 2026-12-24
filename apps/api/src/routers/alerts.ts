@@ -23,7 +23,7 @@ import {
   updateRule,
 } from "../db/alerts.js";
 import { getGeofence } from "../db/geofences.js";
-import { publicProcedure, router, type Context } from "../trpc.js";
+import { publicProcedure, requireChange, router, type Context } from "../trpc.js";
 
 const severity = z.enum(["info", "warning", "critical"]);
 const channels = z
@@ -63,6 +63,7 @@ export const rulesRouter = router({
         .strict(),
     )
     .mutation(async ({ ctx, input }) => {
+      await requireChange(ctx, { kind: "rule", action: "create" });
       // A rule on a geofence the role can't see is refused as if it didn't exist.
       if (!(await getGeofence(ctx.db, input.geofenceId, { readable: ctx.viewer.readable }))) {
         notFound("geofence", input.geofenceId);
@@ -88,11 +89,13 @@ export const rulesRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const { id, ...patch } = input;
+      await requireChange(ctx, { kind: "rule", action: "update" });
       await readableRuleOr404(ctx, id);
       return (await updateRule(ctx.db, id, patch)) ?? notFound("rule", id);
     }),
 
   delete: publicProcedure.input(idInput).mutation(async ({ ctx, input }) => {
+    await requireChange(ctx, { kind: "rule", action: "delete" });
     await readableRuleOr404(ctx, input.id);
     return (await deleteRule(ctx.db, input.id))
       ? { id: input.id, deleted: true as const }
@@ -124,6 +127,7 @@ export const alertsRouter = router({
   })),
 
   acknowledge: publicProcedure.input(idInput).mutation(async ({ ctx, input }) => {
+    await requireChange(ctx, { kind: "alert", action: "acknowledge" });
     return (
       (await acknowledgeAlert(ctx.db, input.id, { readable: ctx.viewer.readable })) ??
       notFound("alert", input.id)

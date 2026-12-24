@@ -62,8 +62,27 @@ describe("cerbosAuthorizer", () => {
 });
 
 describe("builtInAuthorizer", () => {
-  it("matches the policy in infra/cerbos/policies", async () => {
-    expect(await decisionTable(builtInAuthorizer)).toEqual({
+  it("lets writers change geofences only at or below their clearance", async () => {
+    const geofence = (classification: string) =>
+      ({ kind: "geofence", action: "create", classification }) as const;
+    expect(await builtInAuthorizer.canChange("analyst", geofence("CONFIDENTIAL"))).toBe(true);
+    expect(await builtInAuthorizer.canChange("analyst", geofence("SECRET"))).toBe(false);
+    expect(await builtInAuthorizer.canChange("operator", geofence("SECRET"))).toBe(true);
+    expect(await builtInAuthorizer.canChange("auditor", geofence("UNCLASSIFIED"))).toBe(false);
+    expect(
+      await builtInAuthorizer.canChange("auditor", { kind: "alert", action: "acknowledge" }),
+    ).toBe(false);
+  });
+
+  it("matches the policy in infra/cerbos/policies (reads)", async () => {
+    const table = await decisionTable(builtInAuthorizer);
+    const reads = Object.fromEntries(
+      Object.entries(table).map(([role, d]) => [
+        role,
+        { readable: d.readable, read: d.read, verify: d.verify },
+      ]),
+    );
+    expect(reads).toEqual({
       analyst: { readable: ["UNCLASSIFIED", "CUI", "CONFIDENTIAL"], read: false, verify: false },
       operator: {
         readable: ["UNCLASSIFIED", "CUI", "CONFIDENTIAL", "SECRET"],

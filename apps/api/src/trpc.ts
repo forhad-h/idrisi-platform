@@ -3,7 +3,12 @@ import { TRPCError, initTRPC } from "@trpc/server";
 
 import type { AuditOutcome, AuditSink } from "./audit/log.js";
 import type { Queryable } from "./db/client.js";
-import { builtInAuthorizer, type AuditAction, type Authorizer } from "./security/authz.js";
+import {
+  builtInAuthorizer,
+  type AuditAction,
+  type Authorizer,
+  type Change,
+} from "./security/authz.js";
 import { viewerFor, type Role, type Viewer } from "./security/roles.js";
 
 export interface Context {
@@ -82,4 +87,15 @@ export function auditLogProcedure(action: AuditAction) {
     }
     return next();
   });
+}
+
+/** Throws FORBIDDEN unless the authorizer lets the caller's role make `change`. */
+export async function requireChange(ctx: Context, change: Change): Promise<void> {
+  if (!(await ctx.authorizer.canChange(ctx.viewer.role, change))) {
+    const what =
+      change.kind === "geofence"
+        ? `${change.action} a ${change.classification} geofence`
+        : `${change.action} ${change.kind === "rule" ? "alert rules" : "alerts"}`;
+    throw new TRPCError({ code: "FORBIDDEN", message: `Your role may not ${what}` });
+  }
 }

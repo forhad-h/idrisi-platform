@@ -984,6 +984,13 @@ and failing closed. The policies carry their own tests (`make cerbos/test`,
 run in CI), and a CI test against a real PDP checks that the API's built-in
 role table (kept for unit tests and a Cerbos-less dev API) decides the same.
 
+Changes (done): Cerbos also decides who may change things. Geofences
+(`geofence`: create, update, delete) go to analysts, operators and admins at or
+below their own clearance, so an operator can't create a TOP SECRET geofence
+and an update needs both the old and the new label; alert rules (`rule`) and
+alert acknowledgement (`alert`) go to the same three roles; auditors change
+nothing. A refused change is FORBIDDEN and leaves an audit row.
+
 Part 2, open: Auth.js sign-in (the magic link needs a mail server account).
 
 **Goal:** Roles, immutable audit log, field-level classification.

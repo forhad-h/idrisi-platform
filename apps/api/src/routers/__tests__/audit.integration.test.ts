@@ -200,5 +200,25 @@ describe.skipIf(!url)("audit log + classification (throwaway schema)", { timeout
       const operator = await call<{ id: string }[]>("alerts.list", "operator");
       expect(operator.data).toHaveLength(3);
     });
+
+    it("lets no one change what their role may not (Cerbos policies, built-in copy here)", async () => {
+      const topSecret = await mutate("geofences.create", "operator", {
+        name: "Too high",
+        geom: square,
+        classification: "TOP_SECRET",
+      });
+      expect(topSecret.status).toBe(403);
+      const lowered = await mutate("geofences.update", "operator", {
+        id: secretFence,
+        classification: "UNCLASSIFIED",
+      });
+      expect(lowered.status).toBe(200);
+      expect((await mutate("alerts.acknowledge", "auditor", { id: openAlert })).status).toBe(403);
+      const auditorRule = await mutate("rules.create", "auditor", {
+        name: "Watch",
+        geofenceId: secretFence,
+      });
+      expect(auditorRule.status).toBe(403);
+    });
   });
 });

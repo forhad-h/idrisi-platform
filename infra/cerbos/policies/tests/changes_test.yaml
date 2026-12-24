@@ -1,0 +1,134 @@
+# Who may change geofences, rules and alerts. Run by `make cerbos/test`.
+name: ChangesTestSuite
+principals:
+  analyst: { id: analyst-1, roles: ["analyst"] }
+  operator: { id: operator-1, roles: ["operator"] }
+  admin: { id: admin-1, roles: ["admin"] }
+  auditor: { id: auditor-1, roles: ["auditor"] }
+resources:
+  open_fence: { kind: geofence, id: f1, attr: { classification: UNCLASSIFIED } }
+  secret_fence: { kind: geofence, id: f2, attr: { classification: SECRET } }
+  ts_fence: { kind: geofence, id: f3, attr: { classification: TOP_SECRET } }
+  a_rule: { kind: rule, id: r1 }
+  an_alert: { kind: alert, id: a1 }
+tests:
+  - name: geofences, at or below the writer's clearance
+    input:
+      principals: [analyst, operator, admin, auditor]
+      resources: [open_fence, secret_fence, ts_fence]
+      actions: [create, update, delete]
+    expected:
+      - principal: analyst
+        resource: open_fence
+        actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW, delete: EFFECT_ALLOW }
+      - principal: analyst
+        resource: secret_fence
+        actions: { create: EFFECT_DENY, update: EFFECT_DENY, delete: EFFECT_DENY }
+      - principal: analyst
+        resource: ts_fence
+        actions: { create: EFFECT_DENY, update: EFFECT_DENY, delete: EFFECT_DENY }
+      - principal: operator
+        resource: open_fence
+        actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW, delete: EFFECT_ALLOW }
+      - principal: operator
+        resource: secret_fence
+        actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW, delete: EFFECT_ALLOW }
+      - principal: operator
+        resource: ts_fence
+        actions: { create: EFFECT_DENY, update: EFFECT_DENY, delete: EFFECT_DENY }
+      - principal: admin
+        resource: open_fence
+        actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW, delete: EFFECT_ALLOW }
+      - principal: admin
+        resource: secret_fence
+        actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW, delete: EFFECT_ALLOW }
+      - principal: admin
+        resource: ts_fence
+        actions: { create: EFFECT_ALLOW, update: EFFECT_ALLOW, delete: EFFECT_ALLOW }
+      - principal: auditor
+        resource: open_fence
+        actions: { create: EFFECT_DENY, update: EFFECT_DENY, delete: EFFECT_DENY }
+      - principal: auditor
+        resource: secret_fence
+        actions: { create: EFFECT_DENY, update: EFFECT_DENY, delete: EFFECT_DENY }
+      - principal: auditor
+        resource: ts_fence
+        actions: { create: EFFECT_DENY, update: EFFECT_DENY, delete: EFFECT_DENY }
+  - name: rules and alerts, not auditors
+    input:
+      principals: [analyst, operator, admin, auditor]
+      resources: [a_rule, an_alert]
+      actions: [create, update, delete, acknowledge]
+    expected:
+      - principal: analyst
+        resource: a_rule
+        actions:
+          {
+            create: EFFECT_ALLOW,
+            update: EFFECT_ALLOW,
+            delete: EFFECT_ALLOW,
+            acknowledge: EFFECT_DENY,
+          }
+      - principal: analyst
+        resource: an_alert
+        actions:
+          {
+            create: EFFECT_DENY,
+            update: EFFECT_DENY,
+            delete: EFFECT_DENY,
+            acknowledge: EFFECT_ALLOW,
+          }
+      - principal: operator
+        resource: a_rule
+        actions:
+          {
+            create: EFFECT_ALLOW,
+            update: EFFECT_ALLOW,
+            delete: EFFECT_ALLOW,
+            acknowledge: EFFECT_DENY,
+          }
+      - principal: operator
+        resource: an_alert
+        actions:
+          {
+            create: EFFECT_DENY,
+            update: EFFECT_DENY,
+            delete: EFFECT_DENY,
+            acknowledge: EFFECT_ALLOW,
+          }
+      - principal: admin
+        resource: a_rule
+        actions:
+          {
+            create: EFFECT_ALLOW,
+            update: EFFECT_ALLOW,
+            delete: EFFECT_ALLOW,
+            acknowledge: EFFECT_DENY,
+          }
+      - principal: admin
+        resource: an_alert
+        actions:
+          {
+            create: EFFECT_DENY,
+            update: EFFECT_DENY,
+            delete: EFFECT_DENY,
+            acknowledge: EFFECT_ALLOW,
+          }
+      - principal: auditor
+        resource: a_rule
+        actions:
+          {
+            create: EFFECT_DENY,
+            update: EFFECT_DENY,
+            delete: EFFECT_DENY,
+            acknowledge: EFFECT_DENY,
+          }
+      - principal: auditor
+        resource: an_alert
+        actions:
+          {
+            create: EFFECT_DENY,
+            update: EFFECT_DENY,
+            delete: EFFECT_DENY,
+            acknowledge: EFFECT_DENY,
+          }

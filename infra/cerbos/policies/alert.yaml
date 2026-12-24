@@ -1,0 +1,10 @@
+# Alerts (Plan 16): analysts, operators and admins acknowledge them; the API
+# only finds alerts the caller may read. Auditors watch, they don't act.
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: default
+  resource: alert
+  rules:
+    - actions: ["acknowledge"]
+      effect: EFFECT_ALLOW
+      roles: ["analyst", "operator", "admin"]

@@ -24,7 +24,9 @@ import {
 } from "../db/geofences.js";
 import { listEntities } from "../db/queries.js";
 import { GeofenceIndex } from "bayt-al-hikma/geofence";
-import { publicProcedure, router } from "../trpc.js";
+import { normalizeClassification } from "bayt-al-hikma/classification";
+
+import { publicProcedure, requireChange, router } from "../trpc.js";
 
 const MINUTE_MS = 60_000;
 /** "Inside" means the entity's newest point, if it is at most this old. */
@@ -122,19 +124,34 @@ export const geofencesRouter = router({
     );
   }),
 
-  create: publicProcedure.input(createInput).mutation(({ ctx, input }) =>
-    createGeofence(ctx.db, {
+  create: publicProcedure.input(createInput).mutation(async ({ ctx, input }) => {
+    await requireChange(ctx, {
+      kind: "geofence",
+      action: "create",
+      classification: normalizeClassification(input.classification ?? "UNCLASSIFIED"),
+    });
+    return createGeofence(ctx.db, {
       name: input.name,
       geom: input.geom,
       ...(input.description !== undefined ? { description: input.description } : {}),
       ...(input.classification ? { classification: input.classification } : {}),
       ...(input.active !== undefined ? { active: input.active } : {}),
-    }).catch(databaseError),
-  ),
+    }).catch(databaseError);
+  }),
 
   update: publicProcedure.input(updateInput).mutation(async ({ ctx, input }) => {
     const { id, ...patch } = input;
-    if (!(await getGeofence(ctx.db, id, { readable: ctx.viewer.readable }))) notFound(id);
+    const existing = await getGeofence(ctx.db, id, { readable: ctx.viewer.readable });
+    if (!existing) notFound(id);
+    // Allowed at both the current and the new classification.
+    const current = existing.classification ?? "UNCLASSIFIED";
+    await requireChange(ctx, { kind: "geofence", action: "update", classification: current });
+    if (patch.classification) {
+      const next = normalizeClassification(patch.classification);
+      if (next !== current) {
+        await requireChange(ctx, { kind: "geofence", action: "update", classification: next });
+      }
+    }
     const updated = await updateGeofence(ctx.db, id, {
       ...(patch.name ? { name: patch.name } : {}),
       ...(patch.geom ? { geom: patch.geom } : {}),
@@ -146,9 +163,13 @@ export const geofencesRouter = router({
   }),
 
   delete: publicProcedure.input(idInput).mutation(async ({ ctx, input }) => {
-    if (!(await getGeofence(ctx.db, input.id, { readable: ctx.viewer.readable }))) {
-      notFound(input.id);
-    }
+    const existing = await getGeofence(ctx.db, input.id, { readable: ctx.viewer.readable });
+    if (!existing) notFound(input.id);
+    await requireChange(ctx, {
+      kind: "geofence",
+      action: "delete",
+      classification: existing.classification ?? "UNCLASSIFIED",
+    });
     const deleted = await deleteGeofence(ctx.db, input.id).catch(databaseError);
     return deleted ? { id: input.id, deleted: true as const } : notFound(input.id);
   }),
