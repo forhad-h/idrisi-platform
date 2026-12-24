@@ -21,6 +21,17 @@ describe.skipIf(!url)("audit log + classification (throwaway schema)", { timeout
   let app: App;
   const ids: Record<string, string> = {};
 
+  async function mutate<T>(path: string, role: string, input: unknown) {
+    const res = await app.inject({
+      method: "POST",
+      url: `/trpc/${path}`,
+      headers: { "x-idrisi-role": role, "content-type": "application/json" },
+      payload: JSON.stringify(input),
+    });
+    const body = res.json() as { result?: { data: T } };
+    return { status: res.statusCode, data: body.result?.data as T };
+  }
+
   async function call<T>(path: string, role?: string, input?: unknown) {
     const query = input === undefined ? "" : `?input=${encodeURIComponent(JSON.stringify(input))}`;
     const res = await app.inject({
@@ -118,5 +129,69 @@ describe.skipIf(!url)("audit log + classification (throwaway schema)", { timeout
       client.release();
     }
     expect((await verifyAuditLog(pool)).ok).toBe(true);
+  });
+
+  describe("geofences, rules and alerts by clearance (Plan 16 part 2)", () => {
+    const square = {
+      type: "Polygon",
+      coordinates: [
+        [
+          [-74, 40.6],
+          [-73.9, 40.6],
+          [-73.9, 40.7],
+          [-74, 40.7],
+          [-74, 40.6],
+        ],
+      ],
+    };
+    let secretFence = "";
+    let secretAlert = "";
+    let openAlert = "";
+
+    beforeAll(async () => {
+      const made = await mutate<{ id: string }>("geofences.create", "operator", {
+        name: "Secret box",
+        geom: square,
+        classification: "SECRET",
+      });
+      secretFence = made.data.id;
+      const insert = async (entityId: string | null, geofenceId: string | null) => {
+        const { rows } = await pool.query<{ id: string }>(
+          `INSERT INTO alerts (entity_id, geofence_id, severity, message)
+           VALUES ($1, $2, 'warning', 'test') RETURNING id`,
+          [entityId, geofenceId],
+        );
+        return rows[0]?.id as string;
+      };
+      secretAlert = await insert(ids["secret1"] ?? null, null);
+      openAlert = await insert(ids["open1"] ?? null, null);
+      await insert(ids["open1"] ?? null, secretFence);
+    });
+
+    it("hides a SECRET geofence from an analyst, and refuses changes to it", async () => {
+      const list = await call<{ id: string }[]>("geofences.list", "analyst");
+      expect(list.data.map((g) => g.id)).not.toContain(secretFence);
+      expect((await call("geofences.byId", "analyst", { id: secretFence })).status).toBe(404);
+      expect((await mutate("geofences.delete", "analyst", { id: secretFence })).status).toBe(404);
+      expect((await call("geofences.byId", "operator", { id: secretFence })).status).toBe(200);
+    });
+
+    it("refuses an analyst's rule on a geofence they can't see", async () => {
+      const made = await mutate("rules.create", "analyst", {
+        name: "Watch",
+        geofenceId: secretFence,
+      });
+      expect(made.status).toBe(404);
+    });
+
+    it("shows an analyst only alerts about entities and geofences they may read", async () => {
+      const analyst = await call<{ id: string }[]>("alerts.list", "analyst");
+      expect(analyst.data.map((a) => a.id)).toEqual([openAlert]);
+      const count = await call<{ count: number }>("alerts.unacknowledgedCount", "analyst");
+      expect(count.data.count).toBe(1);
+      expect((await mutate("alerts.acknowledge", "analyst", { id: secretAlert })).status).toBe(404);
+      const operator = await call<{ id: string }[]>("alerts.list", "operator");
+      expect(operator.data).toHaveLength(3);
+    });
   });
 });

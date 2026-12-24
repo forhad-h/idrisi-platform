@@ -18,6 +18,7 @@ import { AlertStreamReader, TrackStreamReader } from "../stream.js";
 
 const redisUrl = process.env["TEST_REDIS_URL"]?.trim() || undefined;
 const ORIGIN = "http://localhost:3000";
+const SECRET_ID = "5ec2e7a1-0000-4000-8000-000000000001";
 
 function event(entityId: string, sentAt: number): string {
   return JSON.stringify({
@@ -64,7 +65,17 @@ describe.skipIf(!redisUrl)("live tracks over WebSocket (real Redis)", { timeout:
       db: { query: async () => ({ rows: [] }) } as never,
       logLevel: false,
       corsOrigins: [ORIGIN],
-      realtime: { hub, alerts },
+      viewers: { defaultRole: "analyst", devRoleSwitcher: true },
+      // Plan 16: every entity below is labelled UNCLASSIFIED except SECRET_ID.
+      realtime: {
+        hub,
+        alerts,
+        labels: {
+          entities: async (ids) =>
+            new Map(ids.map((id) => [id, id === SECRET_ID ? "SECRET" : "UNCLASSIFIED"])),
+          geofences: async (ids) => new Map(ids.map((id) => [id, "UNCLASSIFIED"])),
+        },
+      },
     });
     await app.listen({ host: "127.0.0.1", port: 0 });
     const address = app.server.address();
@@ -80,10 +91,11 @@ describe.skipIf(!redisUrl)("live tracks over WebSocket (real Redis)", { timeout:
     writer?.disconnect();
   });
 
-  function open(origin = ORIGIN): Promise<WebSocket> {
+  function open(origin = ORIGIN, role?: string): Promise<WebSocket> {
     return new Promise((resolve, reject) => {
       // Node's WebSocket takes headers through its options (undici).
-      const ws = new WebSocket(wsUrl, { headers: { origin } } as never);
+      const url = role ? `${wsUrl}?role=${role}` : wsUrl;
+      const ws = new WebSocket(url, { headers: { origin } } as never);
       ws.addEventListener("open", () => resolve(ws), { once: true });
       ws.addEventListener("error", () => reject(new Error("connect failed")), { once: true });
     });
@@ -140,6 +152,33 @@ describe.skipIf(!redisUrl)("live tracks over WebSocket (real Redis)", { timeout:
       expect(message.alert.message).toBe("DAL1234 entered JFK");
     } finally {
       ws.close();
+    }
+  });
+
+  it("sends a SECRET entity's points to an operator, not an analyst (Plan 16)", async () => {
+    const analyst = await open();
+    const operator = await open(ORIGIN, "operator");
+    try {
+      const seen = (ws: WebSocket) => {
+        const ids: string[] = [];
+        ws.addEventListener("message", (m) => {
+          const msg = JSON.parse(String(m.data)) as LiveTracksMessage;
+          if (msg.type === "tracks") ids.push(...msg.points.map((p) => p.entity_id));
+        });
+        return ids;
+      };
+      const analystIds = seen(analyst);
+      const operatorIds = seen(operator);
+      await new Promise((r) => setTimeout(r, 200));
+      const openId = crypto.randomUUID();
+      await writer.xadd(stream, "*", "event", event(SECRET_ID, Date.now()));
+      await writer.xadd(stream, "*", "event", event(openId, Date.now()));
+      await expect.poll(() => operatorIds.length, { timeout: 5000 }).toBe(2);
+      await expect.poll(() => analystIds, { timeout: 5000 }).toEqual([openId]);
+      expect(operatorIds.sort()).toEqual([SECRET_ID, openId].sort());
+    } finally {
+      analyst.close();
+      operator.close();
     }
   });
 

@@ -948,11 +948,18 @@ Until sign-in, every request runs as `API_DEFAULT_ROLE`; with
 `API_DEV_ROLE_SWITCHER=true` the map's dev picker
 (`NEXT_PUBLIC_ENABLE_ROLE_SWITCHER`) sets it per request.
 
+Part 2, clearance everywhere (done): the live WebSocket feed labels each
+batch once (the API looks up entity and geofence classifications itself,
+cached a minute, `apps/api/src/security/labels.ts`) and sends each socket only
+what its role may read; anything it can't label goes to no one. The socket's
+role is the default, or `?role=` with the dev switcher on. Geofences (list,
+byId, inside, occupancy, update, delete), rules and alerts (list, count,
+acknowledge) filter by clearance in SQL (`apps/api/src/db/readable.ts`); an
+alert is as classified as the higher of its entity and geofence.
+
 Part 2, open: Auth.js sign-in (the magic link needs a mail server account),
-Cerbos policies in place of the in-code role table, filtering the live
-WebSocket feed and the geofence and alert lists by clearance (every current
-source is unclassified, so nothing leaks today), and recording IP and user
-agent.
+Cerbos policies in place of the in-code role table, and recording IP and
+user agent.
 
 **Goal:** Roles, immutable audit log, field-level classification.
 

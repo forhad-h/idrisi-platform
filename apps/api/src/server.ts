@@ -12,6 +12,7 @@ import Fastify, { LogController, type FastifyInstance } from "fastify";
 
 import { postgresAuditSink, type AuditSink } from "./audit/log.js";
 import type { Queryable } from "./db/client.js";
+import { databaseLabels, type LabelLookup } from "./security/labels.js";
 import { viewerFromHeaders, type ViewerSettings } from "./security/roles.js";
 import { registerGateway } from "./realtime/gateway.js";
 import type { AlertHub, TrackHub } from "./realtime/hub.js";
@@ -36,6 +37,8 @@ export interface ServerOptions {
     readonly hub: TrackHub;
     readonly alerts?: AlertHub;
     readonly heartbeatMs?: number;
+    /** Plan 16: classification labels for the feed. @default looked up in `db` */
+    readonly labels?: LabelLookup;
   };
 }
 
@@ -128,12 +131,15 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     await app.register(cors, { origin: [...options.corsOrigins] });
   }
 
+  const viewers = options.viewers ?? { defaultRole: "analyst", devRoleSwitcher: false };
   if (options.realtime) {
     await registerGateway(app, {
       hub: options.realtime.hub,
       ...(options.realtime.alerts ? { alerts: options.realtime.alerts } : {}),
       allowedOrigins: options.corsOrigins ?? [],
       ...(options.realtime.heartbeatMs ? { heartbeatMs: options.realtime.heartbeatMs } : {}),
+      viewers,
+      labels: options.realtime.labels ?? databaseLabels(options.db),
     });
   }
 
@@ -147,7 +153,6 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     }
   });
 
-  const viewers = options.viewers ?? { defaultRole: "analyst", devRoleSwitcher: false };
   const audit =
     options.audit !== undefined
       ? options.audit

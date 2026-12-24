@@ -4,6 +4,7 @@
  * prefilter always matches the polygon.
  */
 import { normalizeClassification } from "bayt-al-hikma/classification";
+import { readableEntity, readableGeofence, readableParam, type Readable } from "./readable.js";
 import type { GeoJsonPolygon } from "bayt-al-hikma/geo";
 import { bigIntToCell, cellToBigInt } from "bayt-al-hikma/h3";
 import type { EntitySummary, GeofenceSummary, PolygonGeometry } from "@idrisi/shared";
@@ -64,18 +65,27 @@ function coveringParams(geom: PolygonGeometry): [string, number, string] {
 
 export async function listGeofences(
   db: Queryable,
-  options: { readonly activeOnly?: boolean } = {},
+  options: { readonly activeOnly?: boolean } & Readable = {},
 ): Promise<GeofenceSummary[]> {
   const rows = await queryRows<GeofenceSqlRow>(
     db,
-    `${SELECT} WHERE ($1::boolean IS NOT TRUE OR active IS NOT FALSE) ORDER BY created_at, id`,
-    [options.activeOnly ?? false],
+    `${SELECT} WHERE ($1::boolean IS NOT TRUE OR active IS NOT FALSE) AND ${readableGeofence(2)}
+     ORDER BY created_at, id`,
+    [options.activeOnly ?? false, readableParam(options)],
   );
   return rows.map(toSummary);
 }
 
-export async function getGeofence(db: Queryable, id: string): Promise<GeofenceSummary | null> {
-  const rows = await queryRows<GeofenceSqlRow>(db, `${SELECT} WHERE id = $1`, [id]);
+export async function getGeofence(
+  db: Queryable,
+  id: string,
+  options: Readable = {},
+): Promise<GeofenceSummary | null> {
+  const rows = await queryRows<GeofenceSqlRow>(
+    db,
+    `${SELECT} WHERE id = $1 AND ${readableGeofence(2)}`,
+    [id, readableParam(options)],
+  );
   return rows[0] ? toSummary(rows[0]) : null;
 }
 
@@ -153,6 +163,7 @@ export async function entitiesInside(
   db: Queryable,
   geofenceId: string,
   seenWithinMs: number,
+  options: Readable = {},
 ): Promise<EntitySummary[]> {
   const rows = await queryRows<EntitySqlRow>(
     db,
@@ -161,14 +172,18 @@ export async function entitiesInside(
      WHERE lt.ts > now() - $2::bigint * interval '1 millisecond'
        AND (g.h3_resolution IS DISTINCT FROM 7 OR lt.h3_cell = ANY (g.h3_covering))
        AND ST_Covers(g.geom, lt.geom)
+       AND ${readableEntity(3)}
      ORDER BY lt.ts DESC, e.id`,
-    [geofenceId, seenWithinMs],
+    [geofenceId, seenWithinMs, readableParam(options)],
   );
   return rows.map(toEntitySummary);
 }
 
 /** Active geofences ready for an in-memory `GeofenceIndex`. */
-export async function loadIndexedGeofences(db: Queryable): Promise<IndexedGeofence[]> {
+export async function loadIndexedGeofences(
+  db: Queryable,
+  options: Readable = {},
+): Promise<IndexedGeofence[]> {
   const rows = await queryRows<{
     id: string;
     geom: PolygonGeometry;
@@ -177,7 +192,8 @@ export async function loadIndexedGeofences(db: Queryable): Promise<IndexedGeofen
   }>(
     db,
     `SELECT id, ST_AsGeoJSON(geom)::json AS geom, h3_resolution, h3_covering::text[] AS h3_covering
-     FROM geofences WHERE active IS NOT FALSE`,
+     FROM geofences WHERE active IS NOT FALSE AND ${readableGeofence(1)}`,
+    [readableParam(options)],
   );
   return rows.map((row) => {
     const polygon = row.geom as GeoJsonPolygon;
