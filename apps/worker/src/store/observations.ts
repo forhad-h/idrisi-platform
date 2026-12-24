@@ -58,6 +58,29 @@ export interface InsertedPoint {
 /** Rows per statement, well under Postgres's 65,535 bind parameters. */
 const CHUNK = 1000;
 
+/** Postgres errors that mean "try the whole transaction again". */
+const RETRYABLE = new Set(["40P01", "40001"]); // deadlock_detected, serialization_failure
+
+/**
+ * Runs `attempt` again, up to `tries` times in all, when Postgres aborts it
+ * as a deadlock or serialization failure, waiting a little longer each time.
+ */
+export async function retryOnConflict<T>(
+  attempt: () => Promise<T>,
+  tries = 4,
+  baseDelayMs = 50,
+): Promise<T> {
+  for (let n = 1; ; n += 1) {
+    try {
+      return await attempt();
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (n >= tries || !code || !RETRYABLE.has(code)) throw error;
+      await new Promise((r) => setTimeout(r, baseDelayMs * 2 ** (n - 1) * (1 + Math.random())));
+    }
+  }
+}
+
 function chunks<T>(items: readonly T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
@@ -84,15 +107,19 @@ export async function writeObservations(
     seen.add(o.externalId);
   }
 
-  return sql.begin(async (tx) => {
-    let entitiesInserted = 0;
-    let entitiesUpdated = 0;
-    let tracksInserted = 0;
-    const insertedPoints: InsertedPoint[] = [];
-    for (const batch of chunks(observations, CHUNK)) {
-      // Arrays go over as text and are cast in SQL, so NULLs, bigints and
-      // JSON keep their exact values whatever the driver's array handling.
-      const entities = await tx<{ id: string; external_id: string; inserted: boolean }[]>`
+  // The OpenSky and USGS jobs write at the same time; on a fresh database both
+  // can create the same TimescaleDB chunk of `tracks` at once and Postgres
+  // aborts one as a deadlock. The transaction is all-or-nothing, so retry it.
+  return retryOnConflict(() =>
+    sql.begin(async (tx) => {
+      let entitiesInserted = 0;
+      let entitiesUpdated = 0;
+      let tracksInserted = 0;
+      const insertedPoints: InsertedPoint[] = [];
+      for (const batch of chunks(observations, CHUNK)) {
+        // Arrays go over as text and are cast in SQL, so NULLs, bigints and
+        // JSON keep their exact values whatever the driver's array handling.
+        const entities = await tx<{ id: string; external_id: string; inserted: boolean }[]>`
         INSERT INTO entities (external_id, source, entity_type, callsign, metadata)
         SELECT v.external_id, ${target.source}, ${target.entityType}, v.callsign, v.metadata::jsonb
         FROM unnest(
@@ -106,19 +133,19 @@ export async function writeObservations(
           updated_at = now()
         RETURNING id, external_id, (xmax = 0) AS inserted`;
 
-      const idOf = new Map(entities.map((e) => [e.external_id, e.id]));
-      for (const e of entities) {
-        if (e.inserted) entitiesInserted += 1;
-        else entitiesUpdated += 1;
-      }
+        const idOf = new Map(entities.map((e) => [e.external_id, e.id]));
+        for (const e of entities) {
+          if (e.inserted) entitiesInserted += 1;
+          else entitiesUpdated += 1;
+        }
 
-      const ids = batch.map((o) => {
-        const id = idOf.get(o.externalId);
-        if (id === undefined) throw new Error(`no entity id returned for ${o.externalId}`);
-        return id;
-      });
-      const num = (v: number | null): string | null => (v === null ? null : String(v));
-      const inserted = await tx<{ entity_id: string; ts: Date }[]>`
+        const ids = batch.map((o) => {
+          const id = idOf.get(o.externalId);
+          if (id === undefined) throw new Error(`no entity id returned for ${o.externalId}`);
+          return id;
+        });
+        const num = (v: number | null): string | null => (v === null ? null : String(v));
+        const inserted = await tx<{ entity_id: string; ts: Date }[]>`
         INSERT INTO tracks (entity_id, ts, geom, altitude_m, velocity_mps, heading_deg,
                             accuracy_m, h3_cell, source, raw_payload)
         SELECT v.entity_id::uuid, v.ts::timestamptz,
@@ -143,14 +170,15 @@ export async function writeObservations(
           WHERE t.entity_id = v.entity_id::uuid AND t.ts = v.ts::timestamptz
         )
         RETURNING entity_id, ts`;
-      tracksInserted += inserted.count;
-      // Each entity appears once per batch, so its id finds its observation.
-      const byEntity = new Map(batch.map((o, i) => [ids[i], o]));
-      for (const row of inserted) {
-        const observation = byEntity.get(row.entity_id);
-        if (observation) insertedPoints.push({ entityId: row.entity_id, observation });
+        tracksInserted += inserted.count;
+        // Each entity appears once per batch, so its id finds its observation.
+        const byEntity = new Map(batch.map((o, i) => [ids[i], o]));
+        for (const row of inserted) {
+          const observation = byEntity.get(row.entity_id);
+          if (observation) insertedPoints.push({ entityId: row.entity_id, observation });
+        }
       }
-    }
-    return { entitiesInserted, entitiesUpdated, tracksInserted, inserted: insertedPoints };
-  });
+      return { entitiesInserted, entitiesUpdated, tracksInserted, inserted: insertedPoints };
+    }),
+  );
 }
