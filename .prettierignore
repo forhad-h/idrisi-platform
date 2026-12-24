@@ -5,7 +5,9 @@ coverage/
 next-env.d.ts
 public/vendor/
 playwright-report/
+playwright-live-report/
 test-results/
+test-results-live/
 pnpm-lock.yaml
 # Design docs, specs and READMEs are hand-formatted.
 *.md
