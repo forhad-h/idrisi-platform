@@ -1,0 +1,33 @@
+# Who may read what, by classification (Plan 16, "no read up"). The API asks
+# this for each classification code and filters entities, tracks, geofences,
+# rules, alerts and the live feed to the codes allowed for the caller's role.
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: default
+  resource: classified
+  rules:
+    - actions: ["read"]
+      effect: EFFECT_ALLOW
+      roles: ["admin"]
+
+    - actions: ["read"]
+      effect: EFFECT_ALLOW
+      roles: ["operator"]
+      condition:
+        match:
+          expr: R.attr.classification in ["UNCLASSIFIED", "CUI", "CONFIDENTIAL", "SECRET"]
+
+    - actions: ["read"]
+      effect: EFFECT_ALLOW
+      roles: ["analyst"]
+      condition:
+        match:
+          expr: R.attr.classification in ["UNCLASSIFIED", "CUI", "CONFIDENTIAL"]
+
+    # Auditors read the audit log, not intelligence.
+    - actions: ["read"]
+      effect: EFFECT_ALLOW
+      roles: ["auditor"]
+      condition:
+        match:
+          expr: R.attr.classification == "UNCLASSIFIED"

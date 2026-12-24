@@ -31,7 +31,9 @@ import {
 import {
   ACTOR_HEADER,
   ROLE_HEADER,
+  resolveViewer,
   viewerFromHeaders,
+  type Role,
   type Viewer,
   type ViewerSettings,
 } from "../security/roles.js";
@@ -61,6 +63,8 @@ export interface GatewayOptions {
   readonly viewers?: ViewerSettings;
   /** Plan 16: classification labels for points and alerts. */
   readonly labels: LabelLookup;
+  /** Plan 16: what each socket's role may read. @default the built-in role table */
+  readonly authorizer?: { readable(role: Role): Promise<readonly string[]> };
 }
 
 interface Client {
@@ -137,24 +141,32 @@ export async function registerGateway(app: FastifyInstance, opts: GatewayOptions
       socket.send(JSON.stringify(message));
     };
     const query = (request.query ?? {}) as Record<string, string | undefined>;
-    const client: Client = {
-      viewer: viewerFromHeaders(
-        { [ROLE_HEADER]: query["role"], [ACTOR_HEADER]: query["actor"] },
-        viewers,
-      ),
-      send,
-    };
-    clients.add(client);
+    const base = viewerFromHeaders(
+      { [ROLE_HEADER]: query["role"], [ACTOR_HEADER]: query["actor"] },
+      viewers,
+    );
+    // Until the authorizer answers, the socket gets nothing (it isn't a client yet).
+    let current: Client | null = null;
+    let closed = false;
+    void (opts.authorizer ? resolveViewer(base, opts.authorizer) : Promise.resolve(base)).then(
+      (viewer) => {
+        if (closed) return;
+        current = { viewer, send };
+        clients.add(current);
+      },
+      (error: unknown) => {
+        request.log.error({ detail: (error as Error).message }, "live tracks: authorizer failed");
+        socket.close(1011, "access check failed");
+      },
+    );
 
     liveClients.add(1);
-    request.log.info(
-      { clients: clients.size, role: client.viewer.role },
-      "live tracks: client connected",
-    );
+    request.log.info({ clients: clients.size, role: base.role }, "live tracks: client connected");
     socket.on("close", () => {
       clearInterval(heartbeat);
       liveClients.add(-1);
-      clients.delete(client);
+      closed = true;
+      if (current) clients.delete(current);
       request.log.info({ clients: clients.size }, "live tracks: client disconnected");
     });
   });
