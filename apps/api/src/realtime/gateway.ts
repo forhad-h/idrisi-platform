@@ -10,11 +10,31 @@
  *   catches up from the database.
  * - Dead clients: a ping every `heartbeatMs`; no pong by the next one and
  *   the socket is terminated.
+ * - Clearance (Plan 16): each socket runs as a viewer (the default role, or
+ *   `?role=` when the dev role switcher is on, since browsers can't set
+ *   headers on a WebSocket) and receives only points and alerts its role may
+ *   read. Labels come from `labels`; anything unlabelled is sent to no one.
  */
 import websocket from "@fastify/websocket";
 import type { FastifyInstance } from "fastify";
 
 import type { LiveAlertMessage, LiveTracksMessage } from "@idrisi/shared";
+
+import {
+  canSee,
+  labelAlerts,
+  labelPoints,
+  type LabelLookup,
+  type LabelledAlert,
+  type LabelledPoint,
+} from "../security/labels.js";
+import {
+  ACTOR_HEADER,
+  ROLE_HEADER,
+  viewerFromHeaders,
+  type Viewer,
+  type ViewerSettings,
+} from "../security/roles.js";
 
 /** Where the feed is served; the web app's `lib/live.ts` uses the same path. */
 export const LIVE_TRACKS_PATH = "/ws/tracks";
@@ -37,6 +57,15 @@ export interface GatewayOptions {
   readonly heartbeatMs?: number;
   /** @default 4 MiB */
   readonly maxBufferedBytes?: number;
+  /** Plan 16: who sockets run as. @default analyst, no dev role switcher */
+  readonly viewers?: ViewerSettings;
+  /** Plan 16: classification labels for points and alerts. */
+  readonly labels: LabelLookup;
+}
+
+interface Client {
+  readonly viewer: Viewer;
+  readonly send: (message: LiveTracksMessage | LiveAlertMessage) => void;
 }
 
 export async function registerGateway(app: FastifyInstance, opts: GatewayOptions): Promise<void> {
@@ -44,6 +73,39 @@ export async function registerGateway(app: FastifyInstance, opts: GatewayOptions
   const allowed = new Set(opts.allowedOrigins ?? []);
   const maxBuffered = opts.maxBufferedBytes ?? 4 * 1024 * 1024;
   const heartbeatMs = opts.heartbeatMs ?? 30_000;
+  const viewers = opts.viewers ?? { defaultRole: "analyst", devRoleSwitcher: false };
+  const clients = new Set<Client>();
+
+  // One subscription for all sockets: label each batch once, then give every
+  // socket the part its role may read.
+  const fail = (what: string) => (error: unknown) =>
+    app.log.error({ detail: (error as Error).message }, `live ${what}: labelling failed, not sent`);
+  const fanOutPoints = (labelled: LabelledPoint[]) => {
+    for (const client of clients) {
+      const points = labelled.filter((l) => canSee(client.viewer, l.label)).map((l) => l.point);
+      if (points.length > 0) client.send({ type: "tracks", points });
+    }
+  };
+  const fanOutAlerts = (labelled: LabelledAlert[]) => {
+    for (const client of clients) {
+      for (const l of labelled) {
+        if (canSee(client.viewer, l.label)) client.send({ type: "alert", alert: l.alert });
+      }
+    }
+  };
+  const unsubscribeTracks = opts.hub.subscribe((points) => {
+    if (clients.size === 0) return;
+    labelPoints(opts.labels, points).then(fanOutPoints, fail("tracks"));
+  });
+  const unsubscribeAlerts =
+    opts.alerts?.subscribe((alerts) => {
+      if (clients.size === 0) return;
+      labelAlerts(opts.labels, alerts).then(fanOutAlerts, fail("alerts"));
+    }) ?? (() => {});
+  app.addHook("onClose", async () => {
+    unsubscribeTracks();
+    unsubscribeAlerts();
+  });
 
   app.get(LIVE_TRACKS_PATH, { websocket: true }, (socket, request) => {
     const origin = request.headers.origin;
@@ -74,20 +136,26 @@ export async function registerGateway(app: FastifyInstance, opts: GatewayOptions
       }
       socket.send(JSON.stringify(message));
     };
-    const unsubscribeTracks = opts.hub.subscribe((points) => send({ type: "tracks", points }));
-    const unsubscribeAlerts =
-      opts.alerts?.subscribe((alerts) => {
-        for (const alert of alerts) send({ type: "alert", alert });
-      }) ?? (() => {});
+    const query = (request.query ?? {}) as Record<string, string | undefined>;
+    const client: Client = {
+      viewer: viewerFromHeaders(
+        { [ROLE_HEADER]: query["role"], [ACTOR_HEADER]: query["actor"] },
+        viewers,
+      ),
+      send,
+    };
+    clients.add(client);
 
     liveClients.add(1);
-    request.log.info({ clients: opts.hub.size }, "live tracks: client connected");
+    request.log.info(
+      { clients: clients.size, role: client.viewer.role },
+      "live tracks: client connected",
+    );
     socket.on("close", () => {
       clearInterval(heartbeat);
       liveClients.add(-1);
-      unsubscribeTracks();
-      unsubscribeAlerts();
-      request.log.info({ clients: opts.hub.size }, "live tracks: client disconnected");
+      clients.delete(client);
+      request.log.info({ clients: clients.size }, "live tracks: client disconnected");
     });
   });
 }

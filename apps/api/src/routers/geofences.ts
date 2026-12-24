@@ -109,10 +109,17 @@ function notFound(id: string): never {
 export const geofencesRouter = router({
   list: publicProcedure
     .input(z.object({ activeOnly: z.boolean().optional() }).strict().optional())
-    .query(({ ctx, input }) => listGeofences(ctx.db, { activeOnly: input?.activeOnly ?? false })),
+    .query(({ ctx, input }) =>
+      listGeofences(ctx.db, {
+        activeOnly: input?.activeOnly ?? false,
+        readable: ctx.viewer.readable,
+      }),
+    ),
 
   byId: publicProcedure.input(idInput).query(async ({ ctx, input }) => {
-    return (await getGeofence(ctx.db, input.id)) ?? notFound(input.id);
+    return (
+      (await getGeofence(ctx.db, input.id, { readable: ctx.viewer.readable })) ?? notFound(input.id)
+    );
   }),
 
   create: publicProcedure.input(createInput).mutation(({ ctx, input }) =>
@@ -127,6 +134,7 @@ export const geofencesRouter = router({
 
   update: publicProcedure.input(updateInput).mutation(async ({ ctx, input }) => {
     const { id, ...patch } = input;
+    if (!(await getGeofence(ctx.db, id, { readable: ctx.viewer.readable }))) notFound(id);
     const updated = await updateGeofence(ctx.db, id, {
       ...(patch.name ? { name: patch.name } : {}),
       ...(patch.geom ? { geom: patch.geom } : {}),
@@ -138,6 +146,9 @@ export const geofencesRouter = router({
   }),
 
   delete: publicProcedure.input(idInput).mutation(async ({ ctx, input }) => {
+    if (!(await getGeofence(ctx.db, input.id, { readable: ctx.viewer.readable }))) {
+      notFound(input.id);
+    }
     const deleted = await deleteGeofence(ctx.db, input.id).catch(databaseError);
     return deleted ? { id: input.id, deleted: true as const } : notFound(input.id);
   }),
@@ -145,11 +156,13 @@ export const geofencesRouter = router({
   inside: publicProcedure
     .input(z.object({ id: z.uuid(), seenWithinMs }).strict())
     .query(async ({ ctx, input }) => {
-      if (!(await getGeofence(ctx.db, input.id))) notFound(input.id);
+      const readable = { readable: ctx.viewer.readable };
+      if (!(await getGeofence(ctx.db, input.id, readable))) notFound(input.id);
       const entities = await entitiesInside(
         ctx.db,
         input.id,
         input.seenWithinMs ?? DEFAULT_SEEN_WITHIN_MS,
+        readable,
       );
       return { geofenceId: input.id, entities };
     }),
@@ -158,10 +171,11 @@ export const geofencesRouter = router({
     .input(z.object({ seenWithinMs }).strict().optional())
     .query(async ({ ctx, input }) => {
       const [geofences, entities] = await Promise.all([
-        loadIndexedGeofences(ctx.db),
+        loadIndexedGeofences(ctx.db, { readable: ctx.viewer.readable }),
         listEntities(ctx.db, {
           seenWithinMs: input?.seenWithinMs ?? DEFAULT_SEEN_WITHIN_MS,
           limit: 100_000,
+          readable: ctx.viewer.readable,
         }),
       ]);
       const index = new GeofenceIndex(geofences);

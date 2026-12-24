@@ -22,7 +22,8 @@ import {
   unacknowledgedCount,
   updateRule,
 } from "../db/alerts.js";
-import { publicProcedure, router } from "../trpc.js";
+import { getGeofence } from "../db/geofences.js";
+import { publicProcedure, router, type Context } from "../trpc.js";
 
 const severity = z.enum(["info", "warning", "critical"]);
 const channels = z
@@ -36,10 +37,17 @@ function notFound(what: string, id: string): never {
   throw new TRPCError({ code: "NOT_FOUND", message: `No ${what} ${id}` });
 }
 
+async function readableRuleOr404(ctx: Context, id: string): Promise<void> {
+  const rules = await listRules(ctx.db, undefined, { readable: ctx.viewer.readable });
+  if (!rules.some((r) => r.id === id)) notFound("rule", id);
+}
+
 export const rulesRouter = router({
   list: publicProcedure
     .input(z.object({ geofenceId: z.uuid().optional() }).strict().optional())
-    .query(({ ctx, input }) => listRules(ctx.db, input?.geofenceId)),
+    .query(({ ctx, input }) =>
+      listRules(ctx.db, input?.geofenceId, { readable: ctx.viewer.readable }),
+    ),
 
   create: publicProcedure
     .input(
@@ -54,12 +62,16 @@ export const rulesRouter = router({
         })
         .strict(),
     )
-    .mutation(({ ctx, input }) =>
-      createRule(ctx.db, input).catch((error: unknown) => {
+    .mutation(async ({ ctx, input }) => {
+      // A rule on a geofence the role can't see is refused as if it didn't exist.
+      if (!(await getGeofence(ctx.db, input.geofenceId, { readable: ctx.viewer.readable }))) {
+        notFound("geofence", input.geofenceId);
+      }
+      return createRule(ctx.db, input).catch((error: unknown) => {
         if ((error as { code?: string }).code === "23503") notFound("geofence", input.geofenceId);
         throw error;
-      }),
-    ),
+      });
+    }),
 
   update: publicProcedure
     .input(
@@ -76,10 +88,12 @@ export const rulesRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const { id, ...patch } = input;
+      await readableRuleOr404(ctx, id);
       return (await updateRule(ctx.db, id, patch)) ?? notFound("rule", id);
     }),
 
   delete: publicProcedure.input(idInput).mutation(async ({ ctx, input }) => {
+    await readableRuleOr404(ctx, input.id);
     return (await deleteRule(ctx.db, input.id))
       ? { id: input.id, deleted: true as const }
       : notFound("rule", input.id);
@@ -101,14 +115,18 @@ export const alertsRouter = router({
       listAlerts(ctx.db, {
         unacknowledgedOnly: input?.unacknowledgedOnly ?? false,
         limit: input?.limit ?? 100,
+        readable: ctx.viewer.readable,
       }),
     ),
 
   unacknowledgedCount: publicProcedure.query(async ({ ctx }) => ({
-    count: await unacknowledgedCount(ctx.db),
+    count: await unacknowledgedCount(ctx.db, { readable: ctx.viewer.readable }),
   })),
 
   acknowledge: publicProcedure.input(idInput).mutation(async ({ ctx, input }) => {
-    return (await acknowledgeAlert(ctx.db, input.id)) ?? notFound("alert", input.id);
+    return (
+      (await acknowledgeAlert(ctx.db, input.id, { readable: ctx.viewer.readable })) ??
+      notFound("alert", input.id)
+    );
   }),
 });

@@ -5,6 +5,7 @@
  */
 import { normalizeClassification } from "bayt-al-hikma/classification";
 import { bigIntToCell } from "bayt-al-hikma/h3";
+import { readableEntity, readableParam, readableTrack, type Readable } from "./readable.js";
 import type { EntitySummary, JsonObject, PointGeometry, TrackPoint } from "@idrisi/shared";
 
 import { queryRows, type Queryable } from "./client.js";
@@ -103,20 +104,7 @@ export const ENTITY_SELECT = `
     SELECT * FROM tracks t WHERE t.entity_id = e.id ORDER BY t.ts DESC LIMIT 1
   ) lt ON true`;
 
-/**
- * Plan 16: classification codes the viewer may read. Absent: no filter
- * (workers and scripts). Unlabelled rows count as UNCLASSIFIED.
- */
-export interface Readable {
-  readonly readable?: readonly string[];
-}
-
-const READABLE_ENTITY = (n: number) =>
-  `($${n}::text[] IS NULL OR COALESCE(e.classification, 'UNCLASSIFIED') = ANY($${n}::text[]))`;
-const READABLE_TRACK = (n: number) =>
-  `($${n}::text[] IS NULL OR EXISTS (SELECT 1 FROM entities e WHERE e.id = t.entity_id
-     AND COALESCE(e.classification, 'UNCLASSIFIED') = ANY($${n}::text[])))`;
-const readableParam = (o: Readable) => (o.readable ? [...o.readable] : null);
+export type { Readable };
 
 export interface ListEntitiesOptions extends Readable {
   readonly source?: string;
@@ -137,7 +125,7 @@ export async function listEntities(
      WHERE ($1::text IS NULL OR e.source = $1)
        AND ($2::text IS NULL OR e.entity_type = $2)
        AND ($3::bigint IS NULL OR lt.ts > now() - $3::bigint * interval '1 millisecond')
-       AND ${READABLE_ENTITY(5)}
+       AND ${readableEntity(5)}
      ORDER BY lt.ts DESC NULLS LAST, e.id
      LIMIT $4`,
     [
@@ -158,7 +146,7 @@ export async function getEntity(
 ): Promise<EntitySummary | null> {
   const rows = await queryRows<EntitySqlRow>(
     db,
-    `${ENTITY_SELECT} WHERE e.id = $1 AND ${READABLE_ENTITY(2)}`,
+    `${ENTITY_SELECT} WHERE e.id = $1 AND ${readableEntity(2)}`,
     [id, readableParam(options)],
   );
   const row = rows[0];
@@ -186,7 +174,7 @@ export async function recentTracks(
     `SELECT ${TRACK_SELECT}
      FROM tracks t
      WHERE t.ts > $1 AND ($2::uuid IS NULL OR t.entity_id = $2)
-       AND ${READABLE_TRACK(4)}
+       AND ${readableTrack(4)}
      ORDER BY t.ts ASC, t.entity_id
      LIMIT $3`,
     [options.since, options.entityId ?? null, options.limit, readableParam(options)],
@@ -218,7 +206,7 @@ export async function rangeTracks(
      WHERE t.ts >= $1 AND t.ts <= $2
        AND ($3::uuid IS NULL OR t.entity_id = $3)
        AND ($4::timestamptz IS NULL OR (t.ts, t.entity_id) > ($4::timestamptz, $5::uuid))
-       AND ${READABLE_TRACK(7)}
+       AND ${readableTrack(7)}
      ORDER BY t.ts ASC, t.entity_id
      LIMIT $6`,
     [
