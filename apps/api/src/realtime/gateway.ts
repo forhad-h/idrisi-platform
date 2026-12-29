@@ -14,8 +14,12 @@
  *   `?role=` when the dev role switcher is on, since browsers can't set
  *   headers on a WebSocket) and receives only points and alerts its role may
  *   read. Labels come from `labels`; anything unlabelled is sent to no one.
+ * - Sign-in (Plan 16): with an OIDC verifier, a socket needs its access token
+ *   as `?access_token=`; a missing or bad one closes it with 4401, a token with
+ *   no al-Idrisi role with 4403, and a provider that can't be reached with 1011.
  */
 import websocket from "@fastify/websocket";
+import type { TokenVerifier } from "bayt-al-hikma/auth";
 import type { FastifyInstance } from "fastify";
 
 import type { LiveAlertMessage, LiveTracksMessage } from "@idrisi/shared";
@@ -32,11 +36,11 @@ import {
   ACTOR_HEADER,
   ROLE_HEADER,
   resolveViewer,
-  viewerFromHeaders,
   type Role,
   type Viewer,
   type ViewerSettings,
 } from "../security/roles.js";
+import { authenticate, SignInError } from "../security/signin.js";
 
 /** Where the feed is served; the web app's `lib/live.ts` uses the same path. */
 export const LIVE_TRACKS_PATH = "/ws/tracks";
@@ -63,6 +67,8 @@ export interface GatewayOptions {
   readonly viewers?: ViewerSettings;
   /** Plan 16: classification labels for points and alerts. */
   readonly labels: LabelLookup;
+  /** Plan 16: sign-in; a socket then needs `?access_token=`. Absent or null: no sign-in. */
+  readonly tokens?: TokenVerifier | null;
   /** Plan 16: what each socket's role may read. @default the built-in role table */
   readonly authorizer?: { readable(role: Role): Promise<readonly string[]> };
 }
@@ -141,27 +147,38 @@ export async function registerGateway(app: FastifyInstance, opts: GatewayOptions
       socket.send(JSON.stringify(message));
     };
     const query = (request.query ?? {}) as Record<string, string | undefined>;
-    const base = viewerFromHeaders(
-      { [ROLE_HEADER]: query["role"], [ACTOR_HEADER]: query["actor"] },
-      viewers,
-    );
-    // Until the authorizer answers, the socket gets nothing (it isn't a client yet).
+    // Until sign-in and the authorizer answer, the socket gets nothing (it isn't a client yet).
     let current: Client | null = null;
     let closed = false;
-    void (opts.authorizer ? resolveViewer(base, opts.authorizer) : Promise.resolve(base)).then(
-      (viewer) => {
-        if (closed) return;
-        current = { viewer, send };
-        clients.add(current);
-      },
-      (error: unknown) => {
-        request.log.error({ detail: (error as Error).message }, "live tracks: authorizer failed");
-        socket.close(1011, "access check failed");
-      },
+    const signedIn = authenticate(
+      { queryToken: query["access_token"] },
+      { [ROLE_HEADER]: query["role"], [ACTOR_HEADER]: query["actor"] },
+      viewers,
+      opts.tokens ?? null,
     );
+    signedIn.catch((error: unknown) => {
+      if (!(error instanceof SignInError)) return;
+      request.log.warn({ detail: error.message, code: error.code }, "live tracks: sign-in refused");
+      socket.close(error.status === 503 ? 1011 : 4000 + error.status, error.code);
+      closed = true;
+    });
+    void signedIn
+      .then((base) => (opts.authorizer ? resolveViewer(base, opts.authorizer) : base))
+      .then(
+        (viewer) => {
+          if (closed) return;
+          current = { viewer, send };
+          clients.add(current);
+        },
+        (error: unknown) => {
+          if (error instanceof SignInError) return; // closed above
+          request.log.error({ detail: (error as Error).message }, "live tracks: authorizer failed");
+          socket.close(1011, "access check failed");
+        },
+      );
 
     liveClients.add(1);
-    request.log.info({ clients: clients.size, role: base.role }, "live tracks: client connected");
+    request.log.info({ clients: clients.size }, "live tracks: client connected");
     socket.on("close", () => {
       clearInterval(heartbeat);
       liveClients.add(-1);
