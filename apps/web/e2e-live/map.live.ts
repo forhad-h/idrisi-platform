@@ -15,6 +15,15 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 
 const SHOTS = "test-results-live/screenshots";
+
+/**
+ * A full-size PNG for the artifact, and a small JPEG that CI prints into its
+ * log (base64), so the pictures can be read where artifacts can't be fetched.
+ */
+async function shoot(page: Page, name: string) {
+  await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  await page.screenshot({ path: `${SHOTS}/small/${name}.jpg`, type: "jpeg", quality: 45 });
+}
 const map = (page: Page) => page.getByTestId("map");
 
 function failOnPageErrors(page: Page): string[] {
@@ -51,7 +60,7 @@ test("signs in with the development Keycloak, shows the role, and signs out", as
   const errors = failOnPageErrors(page);
   await page.goto("/");
   await expect(page.getByRole("main", { name: "Sign in" })).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/0-sign-in.png` });
+  await shoot(page, "0-sign-in");
   const calls: Request[] = [];
   page.on("request", (request) => {
     if (request.url().includes("/trpc/") && request.method() !== "OPTIONS") calls.push(request);
@@ -81,7 +90,7 @@ test("tells a user with no al-Idrisi role why there is no map", async ({ page })
   await page.locator("#kc-login").click();
   await expect(page.getByTestId("no-role")).toContainText("no al-Idrisi role", { timeout: 30_000 });
   await expect(page.getByTestId("map")).toHaveCount(0);
-  await page.screenshot({ path: `${SHOTS}/0-no-role.png` });
+  await shoot(page, "0-no-role");
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("main", { name: "Sign in" })).toBeVisible({ timeout: 30_000 });
   expect(errors).toEqual([]);
@@ -103,7 +112,7 @@ test("loads real earthquakes and aircraft from the API, with the live feed on", 
     description: `${quakes} earthquakes, ${aircraft} aircraft`,
   });
   await page.waitForTimeout(4000); // let tiles and layers settle for the picture
-  await page.screenshot({ path: `${SHOTS}/1-live-map.png` });
+  await shoot(page, "1-live-map");
   expect(errors).toEqual([]);
 });
 
@@ -115,11 +124,11 @@ test("switches earthquakes to heatmap and hexagons", async ({ page }) => {
   await quakeView.selectOption({ label: "Heatmap" });
   await expect(map(page)).toHaveAttribute("data-earthquake-mode", "heatmap");
   await page.waitForTimeout(2500);
-  await page.screenshot({ path: `${SHOTS}/2-earthquake-heatmap.png` });
+  await shoot(page, "2-earthquake-heatmap");
   await quakeView.selectOption({ label: "Hexagons" });
   await expect(map(page)).toHaveAttribute("data-earthquake-mode", "hexagons");
   await page.waitForTimeout(2500);
-  await page.screenshot({ path: `${SHOTS}/3-earthquake-hexagons.png` });
+  await shoot(page, "3-earthquake-hexagons");
   expect(errors).toEqual([]);
 });
 
@@ -129,6 +138,6 @@ test("opens playback over the last hour of stored points", async ({ page }) => {
   await page.getByRole("button", { name: "Playback" }).click();
   await expect(map(page)).toHaveAttribute("data-view", "playback", { timeout: 30_000 });
   await page.waitForTimeout(2500);
-  await page.screenshot({ path: `${SHOTS}/4-playback.png` });
+  await shoot(page, "4-playback");
   expect(errors).toEqual([]);
 });

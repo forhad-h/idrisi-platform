@@ -190,6 +190,15 @@ jobs:
             apps/web/test-results-live/
             apps/web/playwright-live-report/
           if-no-files-found: ignore
+      - name: Screenshots in the log (base64 JPEGs, for readers without artifact access)
+        if: always()
+        run: |
+          for f in apps/web/test-results-live/screenshots/small/*.jpg; do
+            [ -f "$f" ] || continue
+            echo "=== screenshot $(basename "$f") ==="
+            base64 -w 0 "$f"; echo
+            echo "=== end screenshot ==="
+          done
       - name: Container logs
         if: always()
         run: |
