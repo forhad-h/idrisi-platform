@@ -1,0 +1,169 @@
+{
+  "realm": "idrisi",
+  "enabled": true,
+  "displayName": "al-Idrisi (development)",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      {
+        "name": "analyst",
+        "description": "al-Idrisi analyst"
+      },
+      {
+        "name": "operator",
+        "description": "al-Idrisi operator"
+      },
+      {
+        "name": "admin",
+        "description": "al-Idrisi admin"
+      },
+      {
+        "name": "auditor",
+        "description": "al-Idrisi auditor"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "idrisi-web",
+      "name": "al-Idrisi map",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:3000/*"],
+      "webOrigins": ["http://localhost:3000"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/*"
+      },
+      "defaultClientScopes": ["profile", "email", "roles", "web-origins", "basic"],
+      "protocolMappers": [
+        {
+          "name": "audience idrisi-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "idrisi-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "idrisi-cli",
+      "name": "al-Idrisi scripts and CI (development only)",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "defaultClientScopes": ["profile", "email", "roles", "basic"],
+      "protocolMappers": [
+        {
+          "name": "audience idrisi-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "idrisi-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "analyst",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Amira",
+      "lastName": "Haddad",
+      "email": "analyst@idrisi.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "idrisi-dev",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["default-roles-idrisi", "analyst"]
+    },
+    {
+      "username": "operator",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Omar",
+      "lastName": "Farouk",
+      "email": "operator@idrisi.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "idrisi-dev",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["default-roles-idrisi", "operator"]
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Layla",
+      "lastName": "Nasser",
+      "email": "admin@idrisi.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "idrisi-dev",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["default-roles-idrisi", "admin"]
+    },
+    {
+      "username": "auditor",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Yusuf",
+      "lastName": "Karim",
+      "email": "auditor@idrisi.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "idrisi-dev",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["default-roles-idrisi", "auditor"]
+    },
+    {
+      "username": "norole",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "No",
+      "lastName": "Role",
+      "email": "norole@idrisi.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "idrisi-dev",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["default-roles-idrisi"]
+    }
+  ]
+}

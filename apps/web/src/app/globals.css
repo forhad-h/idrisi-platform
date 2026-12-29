@@ -288,3 +288,41 @@ body {
   gap: 6px;
   align-items: center;
 }
+
+/* Plan 16: sign-in. */
+.signin {
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  height: 100vh;
+  text-align: center;
+}
+
+.signin h1 {
+  margin: 0;
+}
+
+.signin button,
+.account button {
+  font: inherit;
+  color: inherit;
+  background: rgb(255 255 255 / 10%);
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 6px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+.signin-error {
+  color: #ffb4a8;
+}
+
+.account {
+  margin: 4px 0;
+  font-size: 0.9em;
+}
+
+.account button {
+  padding: 2px 8px;
+  margin-left: 6px;
+}

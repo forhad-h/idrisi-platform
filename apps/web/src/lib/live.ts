@@ -5,7 +5,7 @@
  */
 import type { AlertSummary, LiveMessage, TrackPoint } from "@idrisi/shared";
 
-import { getViewAs } from "./viewAs";
+import { liveQuery } from "./session";
 
 /** The API's live feed path (`apps/api/src/realtime/gateway.ts`). */
 const LIVE_TRACKS_PATH = "/ws/tracks";
@@ -37,10 +37,9 @@ export function webSocketSource(wsUrl: string): LiveSource {
 
       const open = () => {
         if (stopped) return;
-        // Dev "view as" (Plan 16): browsers can't set headers on a WebSocket.
-        const role = getViewAs();
-        const query = role ? `?role=${encodeURIComponent(role)}` : "";
-        const ws = new WebSocket(`${wsUrl}${LIVE_TRACKS_PATH}${query}`);
+        // The access token or dev "view as" role (Plan 16), read on every
+        // (re)connect so a renewed token is used: browsers can't set headers here.
+        const ws = new WebSocket(`${wsUrl}${LIVE_TRACKS_PATH}${liveQuery()}`);
         socket = ws;
         let opened = false;
         ws.onopen = () => {

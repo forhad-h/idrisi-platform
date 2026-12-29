@@ -35,6 +35,7 @@ import {
 } from "../lib/density";
 import { aircraftLayer, fillAircraftBuffers } from "../lib/aircraftLayer";
 import { AircraftFeed } from "../lib/feed";
+import type { Account } from "./SignInGate";
 import { VIEW_AS_ROLES, getViewAs, isViewAsRole, setViewAs } from "../lib/viewAs";
 import { withNewAlert, withoutAlert, withoutToast, type AlertsState } from "../lib/alerts";
 import {
@@ -84,7 +85,7 @@ function useNow(ms: number): number {
   return now;
 }
 
-export default function LiveMap({ config }: { config: MapConfig }) {
+export default function LiveMap({ config, account }: { config: MapConfig; account?: Account }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
   const [offline, setOffline] = useState(false);
@@ -465,6 +466,16 @@ export default function LiveMap({ config }: { config: MapConfig }) {
       <section className="panel hud" aria-label="Map status">
         <h1>al-Idrisi · Live map</h1>
         {config.roleSwitcher && <ViewAs />}
+        {account && (
+          <p className="account" data-testid="account">
+            <span data-testid="account-name">{account.name}</span>
+            {" · "}
+            <span data-testid="account-role">{account.role ?? "no role"}</span>{" "}
+            <button type="button" onClick={account.signOut}>
+              Sign out
+            </button>
+          </p>
+        )}
         <p data-testid="aircraft-count">{count} aircraft on the map</p>
         <div className="layers" role="group" aria-label="Layers">
           <label>
