@@ -1013,6 +1013,13 @@ and an update needs both the old and the new label; alert rules (`rule`) and
 alert acknowledgement (`alert`) go to the same three roles; auditors change
 nothing. A refused change is FORBIDDEN and leaves an audit row.
 
+Cerbos failover (done, Dec 29): `CERBOS_URL` takes several PDPs in priority
+order, comma separated. `bayt-al-hikma/failover` (0.13.0) health-checks each
+(`/_cerbos/health`), a decision that can't reach one or gets a 5xx moves to the
+next at once, and decisions move back when the first recovers; a 4xx (our own
+mistake) doesn't fail over, and with none answering access still fails closed.
+The real-PDP test also runs with a dead PDP first.
+
 Sign-in on the API (done, Dec 29): with `OIDC_ISSUER` set, every tRPC call
 needs an OIDC access token (`Authorization: Bearer`) and every live-feed socket
 one as `?access_token=`, checked with `bayt-al-hikma/auth` (0.15.0, from

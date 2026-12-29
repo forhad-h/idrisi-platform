@@ -22,6 +22,14 @@
  * test against a real Cerbos keeps the two in agreement.
  */
 import { CLASSIFICATION_CODES } from "bayt-al-hikma/classification";
+import {
+  EndpointPool,
+  httpHealthCheck,
+  parseEndpoints,
+  withFailover,
+  type Endpoint,
+  type SwitchEvent,
+} from "bayt-al-hikma/failover";
 
 import { AUDIT_READERS, ROLES, WRITERS, readableClassifications, type Role } from "./roles.js";
 
@@ -45,6 +53,8 @@ export interface Authorizer {
   canChange(role: Role, change: Change): Promise<boolean>;
   /** Where decisions come from, for logs: `cerbos` or `built-in`. */
   readonly source: "cerbos" | "built-in";
+  /** Stops background work (Cerbos health checks). */
+  close?(): void;
 }
 
 export const builtInAuthorizer: Authorizer = {
@@ -58,6 +68,12 @@ export const builtInAuthorizer: Authorizer = {
 
 export class AuthorizerError extends Error {
   override readonly name = "AuthorizerError";
+  /** True when another Cerbos instance may answer (unreachable, 5xx), false for our own mistake (4xx). */
+  readonly retryable: boolean;
+  constructor(message: string, retryable = true) {
+    super(message);
+    this.retryable = retryable;
+  }
 }
 
 interface CheckResult {
@@ -78,11 +94,25 @@ export interface CerbosOptions {
   readonly timeoutMs?: number;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
+  /** With several PDPs: time between health checks. @default 2000 */
+  readonly healthIntervalMs?: number;
+  /** With several PDPs: told when decisions move to another one. */
+  readonly onSwitch?: (event: SwitchEvent<Endpoint>) => void;
 }
 
-/** Decisions from a Cerbos PDP over its HTTP API (`POST /api/check/resources`). */
-export function cerbosAuthorizer(baseUrl: string, options: CerbosOptions = {}): Authorizer {
-  const url = `${baseUrl.replace(/\/+$/, "")}/api/check/resources`;
+/**
+ * Decisions from Cerbos over its HTTP API (`POST /api/check/resources`).
+ *
+ * `urls` is one PDP or several in priority order (`CERBOS_URL`, comma
+ * separated, optionally `name=url`; `bayt-al-hikma/failover`). With several,
+ * the first healthy one answers: each is health-checked (`/_cerbos/health`)
+ * in the background, a request that can't reach one or gets a 5xx moves on to
+ * the next at once, and decisions move back once the first recovers. When
+ * none answers, every call fails (closed), as with one.
+ */
+export function cerbosAuthorizer(urls: string, options: CerbosOptions = {}): Authorizer {
+  const endpoints = parseEndpoints(urls);
+  if (endpoints.length === 0) throw new AuthorizerError("no Cerbos URL", false);
   const ttlMs = options.ttlMs ?? 30_000;
   const timeoutMs = options.timeoutMs ?? 2000;
   const doFetch = options.fetch ?? fetch;
@@ -91,7 +121,22 @@ export function cerbosAuthorizer(baseUrl: string, options: CerbosOptions = {}): 
   const inFlight = new Map<Role, Promise<RoleDecisions>>();
   const changeCache = new Map<string, { allowed: boolean; until: number }>();
 
-  async function check(role: Role, resources: object[]): Promise<CheckResult[]> {
+  const pool =
+    endpoints.length > 1
+      ? new EndpointPool(endpoints, {
+          check: httpHealthCheck("/_cerbos/health", doFetch),
+          intervalMs: options.healthIntervalMs ?? 2000,
+          timeoutMs,
+          now,
+          ...(options.onSwitch ? { onSwitch: options.onSwitch } : {}),
+        }).start()
+      : null;
+
+  async function checkAt(
+    endpoint: Endpoint,
+    role: Role,
+    resources: object[],
+  ): Promise<CheckResult[]> {
     const body = {
       requestId: `idrisi-${role}-${now()}`,
       // One principal per role: the role table is what's being decided.
@@ -100,17 +145,39 @@ export function cerbosAuthorizer(baseUrl: string, options: CerbosOptions = {}): 
     };
     let res: Response;
     try {
-      res = await doFetch(url, {
+      res = await doFetch(`${endpoint.url.replace(/\/+$/, "")}/api/check/resources`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
-      throw new AuthorizerError(`Cerbos unreachable at ${baseUrl}: ${(error as Error).message}`);
+      throw new AuthorizerError(
+        `Cerbos unreachable at ${endpoint.url}: ${(error as Error).message}`,
+      );
     }
-    if (!res.ok) throw new AuthorizerError(`Cerbos answered ${res.status}`);
+    if (!res.ok) {
+      throw new AuthorizerError(
+        `Cerbos at ${endpoint.url} answered ${res.status}`,
+        res.status >= 500,
+      );
+    }
     return ((await res.json()) as { results?: CheckResult[] }).results ?? [];
+  }
+
+  async function check(role: Role, resources: object[]): Promise<CheckResult[]> {
+    if (!pool) return checkAt(endpoints[0] as Endpoint, role, resources);
+    try {
+      const { result } = await withFailover(
+        pool,
+        (endpoint) => checkAt(endpoint, role, resources),
+        (error) => !(error instanceof AuthorizerError) || error.retryable,
+      );
+      return result;
+    } catch (error) {
+      if (error instanceof AuthorizerError) throw error;
+      throw new AuthorizerError(`no Cerbos answered: ${(error as Error).message}`);
+    }
   }
 
   async function ask(role: Role): Promise<RoleDecisions> {
@@ -151,6 +218,7 @@ export function cerbosAuthorizer(baseUrl: string, options: CerbosOptions = {}): 
 
   return {
     source: "cerbos",
+    close: () => pool?.stop(),
     readable: async (role) => (await decisions(role)).readable,
     canUseAuditLog: async (role, action) => (await decisions(role)).audit[action],
     canChange: async (role, change) => {
