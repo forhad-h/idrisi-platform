@@ -32,6 +32,37 @@ services:
 
   # Applies pending SQL migrations once, then exits. The worker and the API
   # start only after it succeeds, so they never see an old schema.
+  # Plan 16: development sign-in. The idrisi realm (infra/keycloak) has a user
+  # per role; development only (public passwords, admin/admin console).
+  keycloak:
+    image: keycloak/keycloak:26.8.4
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Tokens name this issuer whoever asks; other containers still reach
+      # Keycloak as http://keycloak:8080 for keys.
+      KC_HOSTNAME: http://localhost:${IDRISI_KEYCLOAK_PORT:-8080}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ../infra/keycloak/realm-idrisi.json:/opt/keycloak/data/import/realm-idrisi.json:ro
+    ports:
+      - "127.0.0.1:${IDRISI_KEYCLOAK_PORT:-8080}:8080"
+    healthcheck:
+      # The image has no curl: ask the management port's readiness over bash.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 5s
+      timeout: 5s
+      retries: 36
+      start_period: 10s
+
   migrate:
     build:
       context: ..
@@ -78,12 +109,17 @@ services:
       # The map (apps/web, `pnpm -F @idrisi/web dev`) calls the API from the browser.
       CORS_ORIGIN: ${IDRISI_WEB_ORIGIN:-http://localhost:3000}
       CERBOS_URL: http://cerbos:3592
+      # Plan 16: sign-in against the local Keycloak.
+      OIDC_ISSUER: http://localhost:${IDRISI_KEYCLOAK_PORT:-8080}/realms/idrisi
+      OIDC_JWKS_URL: http://keycloak:8080/realms/idrisi/protocol/openid-connect/certs
     ports:
       - "127.0.0.1:${IDRISI_API_PORT:-4000}:4000"
     depends_on:
       migrate:
         condition: service_completed_successfully
       cerbos:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
       # The live feed (Plan 08) tails the worker's Redis Stream.
       redis:

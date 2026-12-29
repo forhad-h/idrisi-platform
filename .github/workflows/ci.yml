@@ -114,14 +114,25 @@ jobs:
         run: |
           curl -fsS -o /dev/null -D - -H 'Origin: http://localhost:3000' http://localhost:4000/healthz \
             | grep -i '^access-control-allow-origin: http://localhost:3000'
+      - name: Sign-in against the stack's Keycloak (Plan 16)
+        # No token is 401, a user with no al-Idrisi role is 403, an analyst's token works.
+        run: |
+          url='http://localhost:4000/trpc/entities.list?input=%7B%22limit%22%3A1%7D'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url")" = 401
+          norole=$(scripts/dev-token.sh norole)
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $norole" "$url")" = 403
+          analyst=$(scripts/dev-token.sh analyst)
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $analyst" "$url")" = 200
+          echo "401 without a token, 403 with no role, 200 for the analyst"
       - name: Entities and tracks endpoints answer
         run: |
-          curl -fsS 'http://localhost:4000/trpc/entities.list?input=%7B%22limit%22%3A3%7D' | head -c 2000; echo
-          curl -fsS 'http://localhost:4000/trpc/tracks.recent?input=%7B%22limit%22%3A3%7D' | head -c 2000; echo
+          auth="Authorization: Bearer $(scripts/dev-token.sh analyst)"
+          curl -fsS -H "$auth" 'http://localhost:4000/trpc/entities.list?input=%7B%22limit%22%3A3%7D' | head -c 2000; echo
+          curl -fsS -H "$auth" 'http://localhost:4000/trpc/tracks.recent?input=%7B%22limit%22%3A3%7D' | head -c 2000; echo
       - name: The live feed accepts the map's WebSocket (Plan 08)
         run: |
-          node -e '
-            const ws = new WebSocket("ws://localhost:4000/ws/tracks", { headers: { origin: "http://localhost:3000" } });
+          TOKEN=$(scripts/dev-token.sh analyst) node -e '
+            const ws = new WebSocket("ws://localhost:4000/ws/tracks?access_token=" + process.env.TOKEN, { headers: { origin: "http://localhost:3000" } });
             const t = setTimeout(() => { console.error("no open within 10s"); process.exit(1); }, 10000);
             ws.onopen = () => { console.log("live feed open"); clearTimeout(t); ws.close(); };
             ws.onerror = () => { console.error("live feed refused"); process.exit(1); };

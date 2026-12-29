@@ -171,6 +171,9 @@ importers:
       next:
         specifier: ^16.5.3
         version: 16.5.3(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      oidc-client-ts:
+        specifier: ^3.5.0
+        version: 3.5.0
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -1412,7 +1415,7 @@ packages:
     hasBin: true
 
   bayt-al-hikma@https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.15.0/bayt-al-hikma-0.15.0.tgz:
-    resolution: {integrity: sha512-9o+W97TvZEL8BrtE4YQjl7gR2fW2be9xiYv/noJRrk8Fm3SIBOZNlPMV5KVL0Ogjt0xIV8eHVHWMAAjsZBYBTA==, tarball: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.15.0/bayt-al-hikma-0.15.0.tgz}
+    resolution: {tarball: https://github.com/forhad-h/bayt-al-hikma/releases/download/v0.15.0/bayt-al-hikma-0.15.0.tgz}
     version: 0.15.0
     engines: {node: '>=22.12.0'}
     peerDependencies:
@@ -1738,6 +1741,10 @@ packages:
   json-with-bigint@3.5.14:
     resolution: {integrity: sha512-YHTBLquz1HDrXAtwArbu3f7WYHrjFfvOzGUppIyOEBIK1hwku+GrCIqHMY42KYZhaJefCPvmSSRLG13/544V/w==}
 
+  jwt-decode@4.0.0:
+    resolution: {integrity: sha512-+KJGIyHgkGuIq3IEBNftfhW/LfWhXUIY6OmyVWjliu5KH1y0fw7VQ8YndE2O4qZdMSd9SqbnC8GOcZEy0Om7sA==}
+    engines: {node: '>=18'}
+
   kdbush@4.1.0:
     resolution: {integrity: sha512-e9vurzrXJQrFX6ckpHP3bvj5l+9CnYzkxDNnNQ1h2QTqdWsUAJgXiKdGNcOa1EY85dU8KbQ+z/FdQdB7P+9yfQ==}
 
@@ -1908,6 +1915,10 @@ packages:
   obug@3.0.0:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
+
+  oidc-client-ts@3.5.0:
+    resolution: {integrity: sha512-l2q8l9CTCTOlbX+AnK4p3M+4CEpKpyQhle6blQkdFhm0IsBqsxm15bYaSa11G7pWdsYr6epdsRZxJpCyCRbT8A==}
+    engines: {node: '>=18'}
 
   on-exit-leak-free@2.1.2:
     resolution: {integrity: sha512-0eJJY6hXLGf1udHwfNftBqH+g73EU4B504nZeKpz1sYRKafAghwxEJunB2O7rDZkL4PGfsMVnTXZ2EjibbqcsA==}
@@ -3691,6 +3702,8 @@ snapshots:
 
   json-with-bigint@3.5.14: {}
 
+  jwt-decode@4.0.0: {}
+
   kdbush@4.1.0: {}
 
   keyv@5.6.0:
@@ -3869,6 +3882,10 @@ snapshots:
     optional: true
 
   obug@3.0.0: {}
+
+  oidc-client-ts@3.5.0:
+    dependencies:
+      jwt-decode: 4.0.0
 
   on-exit-leak-free@2.1.2: {}
 

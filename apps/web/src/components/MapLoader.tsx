@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect } from "react";
 
 import type { MapConfig } from "../lib/config";
+import { SignInGate } from "./SignInGate";
 
 // MapLibre and deck.gl need the browser, so the map never renders on the server.
 const LiveMap = dynamic(() => import("./LiveMap"), {
@@ -26,5 +27,11 @@ export function MapLoader({ config }: { config: MapConfig }) {
       stop?.();
     };
   }, [otlpEndpoint, otelServiceName]);
-  return <LiveMap config={config} />;
+  // Plan 16: with an OIDC provider, sign in first.
+  if (!config.oidc) return <LiveMap config={config} />;
+  return (
+    <SignInGate oidc={config.oidc}>
+      {(account) => <LiveMap config={config} account={account} />}
+    </SignInGate>
+  );
 }

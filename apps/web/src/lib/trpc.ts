@@ -6,11 +6,11 @@ import type { FeedApi } from "./feed";
 import type { AlertsApi } from "./alerts";
 import type { GeofenceApi } from "./geofences";
 import type { PlaybackApi } from "./playback";
-import { viewAsHeaders } from "./viewAs";
+import { apiHeaders } from "./session";
 
 export function createApiClient(apiUrl: string) {
   return createTRPCClient<AppRouter>({
-    links: [httpLink({ url: `${apiUrl}/trpc`, headers: viewAsHeaders })],
+    links: [httpLink({ url: `${apiUrl}/trpc`, headers: apiHeaders })],
   });
 }
 

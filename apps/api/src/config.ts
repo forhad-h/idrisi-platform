@@ -23,7 +23,12 @@ export interface ApiConfig {
    * Plan 16: sign-in. `OIDC_ISSUER` (the provider's issuer URL) turns it on;
    * tokens must name `OIDC_AUDIENCE` (default idrisi-api). Null: no sign-in.
    */
-  readonly oidc: { readonly issuer: string; readonly audience: string } | null;
+  readonly oidc: {
+    readonly issuer: string;
+    readonly audience: string;
+    /** `OIDC_JWKS_URL`: where to fetch signing keys when the issuer URL isn't reachable from here. */
+    readonly jwksUrl: string | null;
+  } | null;
   /**
    * Plan 16: the Cerbos PDP (`CERBOS_URL`), or several in priority order,
    * comma separated (failover). Null: the built-in role table (dev only).
@@ -72,7 +77,13 @@ export function apiConfigFromEnv(env: Env = process.env): ApiConfig {
   if (issuer !== null && devRoleSwitcher) {
     throw new ApiConfigError("API_DEV_ROLE_SWITCHER can't be on with OIDC_ISSUER (sign-in)");
   }
-  const oidc = issuer ? { issuer, audience: env["OIDC_AUDIENCE"]?.trim() || "idrisi-api" } : null;
+  const jwksUrl = env["OIDC_JWKS_URL"]?.trim() || null;
+  if (jwksUrl !== null && !/^https?:\/\//.test(jwksUrl)) {
+    throw new ApiConfigError("OIDC_JWKS_URL must start with http:// or https://");
+  }
+  const oidc = issuer
+    ? { issuer, audience: env["OIDC_AUDIENCE"]?.trim() || "idrisi-api", jwksUrl }
+    : null;
   const cerbosUrl = env["CERBOS_URL"]?.trim() || null;
   if (cerbosUrl !== null) {
     // One PDP, or several in priority order: `url,url` or `name=url,name=url`.

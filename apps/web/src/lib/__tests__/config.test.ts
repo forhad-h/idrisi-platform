@@ -30,7 +30,27 @@ describe("mapConfigFromEnv", () => {
       otlpEndpoint: "https://otel.example.test",
       otelServiceName: "idrisi-web-staging",
       roleSwitcher: false,
+      oidc: null,
     });
+  });
+
+  it("signs in with an OIDC provider, and then never offers the dev role picker", () => {
+    const config = mapConfigFromEnv({
+      NEXT_PUBLIC_OIDC_ISSUER: "http://localhost:8080/realms/idrisi/",
+      NEXT_PUBLIC_ENABLE_ROLE_SWITCHER: "true",
+    });
+    expect(config.oidc).toEqual({
+      issuer: "http://localhost:8080/realms/idrisi",
+      clientId: "idrisi-web",
+    });
+    expect(config.roleSwitcher).toBe(false);
+    expect(
+      mapConfigFromEnv({
+        NEXT_PUBLIC_OIDC_ISSUER: "https://id.example",
+        NEXT_PUBLIC_OIDC_CLIENT_ID: "maps",
+      }).oidc,
+    ).toEqual({ issuer: "https://id.example", clientId: "maps" });
+    expect(mapConfigFromEnv({ NEXT_PUBLIC_OIDC_ISSUER: "keycloak" }).oidc).toBeNull();
   });
 
   it("sends no browser telemetry unless an http(s) endpoint is set", () => {

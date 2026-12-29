@@ -966,8 +966,8 @@ shapes, which is the production-safe pattern.
 ## Plan 16 — Defense Polish: Auth.js + Cerbos + audit + classification
 
 **Status:** Part 1 complete (audit log, roles, classification hiding, dev
-"view as"); part 2: Cerbos and the API's token check done, the map's sign-in
-page open. Anchored to `README.md` §9
+"view as"); part 2: Cerbos, the API's token check and the map's sign-in done;
+email links open (need a mail account). Anchored to `README.md` §9
 Phase 4 (full).
 
 Part 1, as built: migration 0006 adds `seq`, `actor`, `role` and `details` to
@@ -1033,15 +1033,34 @@ token with no al-Idrisi role 403 (4403), a provider whose keys can't be fetched
 works (Keycloak, Auth0, Entra ID, Cognito); without `OIDC_ISSUER`, requests
 run as `API_DEFAULT_ROLE` as before.
 
-Part 2, open: the map's sign-in page (Auth.js against the same OIDC provider,
-passing its access token to the API; a local Keycloak needs no outside
-account), and email magic links (need a mail server account).
+The map's sign-in (done, Dec 29): `make up` runs a development Keycloak
+(`keycloak/keycloak:26.8.4`, realm `infra/keycloak/realm-idrisi.json`: a user
+per role plus one with no role, all with the public password `idrisi-dev`), and
+the API checks its tokens (`OIDC_ISSUER` as the browser sees it, keys fetched
+inside compose through `OIDC_JWKS_URL`). With `NEXT_PUBLIC_OIDC_ISSUER` set the
+map shows a sign-in screen, sends the browser to the provider's own sign-in
+page (authorization code with PKCE in the browser, `oidc-client-ts`; tokens in
+the tab's session storage, renewed before they expire), then sends the access
+token on every API call and the live feed, shows the user's name and role, and
+signs out at the provider. The dev "view as" picker is never offered with
+sign-in. `scripts/dev-token.sh <user>` prints a token for curl (the realm's
+`idrisi-cli` client, password grant, development only). CI checks 401 / 403 /
+200 with real Keycloak tokens, and the real-browser test signs in on Keycloak's
+page before every map test.
+
+Why not Auth.js: the map calls the API straight from the browser, so the
+browser needs the access token either way; a browser PKCE client gives it that
+with no server-side session or secret, and the identity provider (Keycloak, or
+Auth0, Entra ID, Cognito) owns sign-in, including email links later.
+
+Part 2, open: email sign-in links (Keycloak can send them; needs a mail server
+account).
 
 **Goal:** Roles, immutable audit log, field-level classification.
 
 **Deliverables**
 
-- Auth.js (NextAuth) with email magic-link on `apps/web`.
+- Sign-in on `apps/web` (built as OIDC with PKCE against Keycloak; email links later).
 - Cerbos policy files for `analyst`, `operator`, `admin`, `auditor`.
 - `audit_log` writer middleware on every tRPC procedure:
   - `prev_hash = sha256(prev_row.hash || row_json)` for tamper evidence.

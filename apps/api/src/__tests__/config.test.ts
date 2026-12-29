@@ -51,12 +51,20 @@ describe("apiConfigFromEnv", () => {
       {
         issuer: "http://kc/realms/idrisi",
         audience: "idrisi-api",
+        jwksUrl: null,
       },
     );
     expect(
       apiConfigFromEnv({ DATABASE_URL, OIDC_ISSUER: "https://id.example", OIDC_AUDIENCE: "maps" })
         .oidc,
-    ).toEqual({ issuer: "https://id.example", audience: "maps" });
+    ).toEqual({ issuer: "https://id.example", audience: "maps", jwksUrl: null });
+    expect(
+      apiConfigFromEnv({
+        DATABASE_URL,
+        OIDC_ISSUER: "http://localhost:8080/realms/idrisi",
+        OIDC_JWKS_URL: "http://keycloak:8080/realms/idrisi/protocol/openid-connect/certs",
+      }).oidc?.jwksUrl,
+    ).toBe("http://keycloak:8080/realms/idrisi/protocol/openid-connect/certs");
   });
 
   it("reads the live feed's Redis and stream", () => {

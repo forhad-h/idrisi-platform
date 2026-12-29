@@ -6,6 +6,7 @@
  *   node dist/main.js           # the bundled container entry point
  */
 import { createTokenVerifier } from "bayt-al-hikma/auth";
+import { createRemoteJWKSet } from "jose";
 import type { Endpoint, SwitchEvent } from "bayt-al-hikma/failover";
 import { telemetrySettingsFromEnv } from "bayt-al-hikma/telemetry";
 import { startTelemetry } from "bayt-al-hikma/telemetry-node";
@@ -63,7 +64,16 @@ async function main(): Promise<void> {
     corsOrigins: config.corsOrigins,
     viewers: config.viewers,
     // Plan 16: sign-in, when an OIDC provider is configured.
-    tokens: config.oidc ? createTokenVerifier(config.oidc) : null,
+    tokens: config.oidc
+      ? createTokenVerifier({
+          issuer: config.oidc.issuer,
+          audience: config.oidc.audience,
+          // Inside compose the issuer's URL is the browser's; keys come from the network name.
+          ...(config.oidc.jwksUrl
+            ? { jwks: createRemoteJWKSet(new URL(config.oidc.jwksUrl)) }
+            : {}),
+        })
+      : null,
     authorizer,
     ...(config.realtime.redisUrl ? { realtime: { hub, alerts } } : {}),
   });
