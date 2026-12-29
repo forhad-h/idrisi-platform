@@ -23,7 +23,7 @@ import {
 import type { AlertSummary, GeofenceSummary, RuleSummary } from "@idrisi/shared";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { drawPosition, type Aircraft } from "../lib/aircraft";
+import { drawPosition, legendAltitude, type Aircraft } from "../lib/aircraft";
 import type { MapConfig } from "../lib/config";
 import {
   DENSITY_LABELS,
@@ -529,7 +529,7 @@ export default function LiveMap({ config, account }: { config: MapConfig; accoun
           {ALTITUDE_COLOR_STOPS.map(([metres, color]) => (
             <li key={metres}>
               <span className="swatch" style={{ background: color }} />
-              {metres === 0 ? "Low" : `${formatAltitude(metres)}+`}
+              {metres === 0 ? "Low" : legendAltitude(metres)}
             </li>
           ))}
           <li>

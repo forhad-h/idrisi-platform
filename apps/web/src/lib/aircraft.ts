@@ -114,3 +114,12 @@ export function drawPosition(a: Aircraft, nowMs: number): [lon: number, lat: num
   );
   return [p.lon, p.lat];
 }
+
+/**
+ * A legend band's lower edge in round thousands of feet: the bands are set in
+ * metres, and "9,843 ft+" reads like a mistake. Display only.
+ */
+export function legendAltitude(metres: number): string {
+  const feet = Math.round((metres * 3.28084) / 1000) * 1000;
+  return `≈${feet.toLocaleString("en-US")} ft+`;
+}

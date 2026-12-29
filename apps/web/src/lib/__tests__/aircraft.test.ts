@@ -6,6 +6,7 @@ import {
   drawPosition,
   fromEntity,
   infoOf,
+  legendAltitude,
   pruneStale,
   type Aircraft,
   type AircraftInfo,
@@ -90,5 +91,13 @@ describe("drawPosition", () => {
   it("leaves an aircraft without speed where it reported", () => {
     const still = { ...a, speedMps: null };
     expect(drawPosition(still, Date.parse(T0) + 10_000)).toEqual([0, 0]);
+  });
+});
+
+describe("legendAltitude", () => {
+  it("rounds a band's edge to thousands of feet", () => {
+    expect(legendAltitude(3000)).toBe("≈10,000 ft+");
+    expect(legendAltitude(9000)).toBe("≈30,000 ft+");
+    expect(legendAltitude(12000)).toBe("≈39,000 ft+");
   });
 });

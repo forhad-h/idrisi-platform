@@ -293,12 +293,19 @@ body {
 .signin {
   display: grid;
   place-content: center;
+  justify-items: center;
   gap: 12px;
+  padding: 0 24px;
   height: 100vh;
   text-align: center;
 }
 
 .signin h1 {
+  margin: 0;
+}
+
+.signin p {
+  max-width: 34em;
   margin: 0;
 }
 
