@@ -24,14 +24,10 @@ export interface ApiConfig {
    * tokens must name `OIDC_AUDIENCE` (default idrisi-api). Null: no sign-in.
    */
   readonly oidc: { readonly issuer: string; readonly audience: string } | null;
-<<<<<<< HEAD
   /**
    * Plan 16: the Cerbos PDP (`CERBOS_URL`), or several in priority order,
    * comma separated (failover). Null: the built-in role table (dev only).
    */
-=======
-  /** Plan 16: the Cerbos PDP (`CERBOS_URL`). Null: the built-in role table (dev only). */
->>>>>>> origin/main
   readonly cerbosUrl: string | null;
   readonly db: DbConfig;
   /** Plan 08: the live feed tails this Redis Stream. Null `redisUrl`: no live feed. */
