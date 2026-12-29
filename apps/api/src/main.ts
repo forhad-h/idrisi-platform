@@ -6,7 +6,10 @@
  *   node dist/main.js           # the bundled container entry point
  */
 import { createTokenVerifier } from "bayt-al-hikma/auth";
+<<<<<<< HEAD
 import type { Endpoint, SwitchEvent } from "bayt-al-hikma/failover";
+=======
+>>>>>>> origin/main
 import { telemetrySettingsFromEnv } from "bayt-al-hikma/telemetry";
 import { startTelemetry } from "bayt-al-hikma/telemetry-node";
 import { Redis } from "ioredis";
@@ -105,11 +108,14 @@ async function main(): Promise<void> {
       "OIDC_ISSUER not set: no sign-in, every request runs as the default role",
     );
   }
+<<<<<<< HEAD
   switches.log = (event) =>
     app.log.warn(
       { from: event.from?.name, to: event.to.name, reason: event.reason, detail: event.detail },
       "access decisions moved to another Cerbos",
     );
+=======
+>>>>>>> origin/main
   if (authorizer.source === "built-in") {
     app.log.warn(
       "CERBOS_URL not set: access decisions come from the built-in role table (dev only)",
