@@ -98,3 +98,77 @@ describe("builtInAuthorizer", () => {
     });
   });
 });
+
+describe("cerbosAuthorizer with several PDPs (failover)", () => {
+  const healthy = cerbosReply((kind, id) => kind === "classified" && id === "UNCLASSIFIED");
+  /** Answers like Cerbos at `up` hosts; anything else is unreachable or answers `status`. */
+  function cluster(up: Set<string>, status?: number) {
+    return vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (!up.has(url.host)) {
+        if (status) return new Response("", { status });
+        throw new TypeError("fetch failed: ECONNREFUSED");
+      }
+      if (url.pathname === "/_cerbos/health") return new Response("{}", { status: 200 });
+      return healthy(input, init);
+    });
+  }
+  const URLS = "primary=http://cerbos-a:3592,standby=http://cerbos-b:3592";
+  const options = { healthIntervalMs: 60_000 };
+
+  it("uses the first PDP while it answers", async () => {
+    const fetch = cluster(new Set(["cerbos-a:3592", "cerbos-b:3592"]));
+    const authz = cerbosAuthorizer(URLS, { ...options, fetch });
+    try {
+      expect(await authz.readable("analyst")).toEqual(["UNCLASSIFIED"]);
+      const checks = fetch.mock.calls.filter(([u]) => String(u).endsWith("/check/resources"));
+      expect(checks.map(([u]) => new URL(String(u)).host)).toEqual(["cerbos-a:3592"]);
+    } finally {
+      authz.close?.();
+    }
+  });
+
+  it.each([
+    ["unreachable", undefined],
+    ["answering 503", 503],
+  ])("moves on at once when the first is %s, and stays there", async (_what, status) => {
+    const switches: string[] = [];
+    const fetch = cluster(new Set(["cerbos-b:3592"]), status);
+    const authz = cerbosAuthorizer(URLS, {
+      ...options,
+      fetch,
+      onSwitch: (e) => switches.push(`${e.from?.name}->${e.to.name}`),
+    });
+    try {
+      expect(await authz.readable("analyst")).toEqual(["UNCLASSIFIED"]);
+      expect(await authz.canChange("analyst", { kind: "rule", action: "create" })).toBe(false);
+      const hosts = fetch.mock.calls
+        .filter(([u]) => String(u).endsWith("/check/resources"))
+        .map(([u]) => new URL(String(u)).host);
+      // The second call skips the PDP already marked down.
+      expect(hosts).toEqual(["cerbos-a:3592", "cerbos-b:3592", "cerbos-b:3592"]);
+      expect(switches).toEqual(["primary->standby"]);
+    } finally {
+      authz.close?.();
+    }
+  });
+
+  it("doesn't fail over on its own bad request (4xx)", async () => {
+    const fetch = cluster(new Set(["cerbos-b:3592"]), 400);
+    const authz = cerbosAuthorizer(URLS, { ...options, fetch });
+    try {
+      await expect(authz.readable("analyst")).rejects.toThrow(/answered 400/);
+    } finally {
+      authz.close?.();
+    }
+  });
+
+  it("fails closed when no PDP answers", async () => {
+    const authz = cerbosAuthorizer(URLS, { ...options, fetch: cluster(new Set()) });
+    try {
+      await expect(authz.readable("admin")).rejects.toMatchObject({ name: "AuthorizerError" });
+    } finally {
+      authz.close?.();
+    }
+  });
+});

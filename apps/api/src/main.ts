@@ -6,6 +6,7 @@
  *   node dist/main.js           # the bundled container entry point
  */
 import { createTokenVerifier } from "bayt-al-hikma/auth";
+import type { Endpoint, SwitchEvent } from "bayt-al-hikma/failover";
 import { telemetrySettingsFromEnv } from "bayt-al-hikma/telemetry";
 import { startTelemetry } from "bayt-al-hikma/telemetry-node";
 import { Redis } from "ioredis";
@@ -50,7 +51,12 @@ async function main(): Promise<void> {
   const hub = new TrackHub();
   const alerts = new AlertHub();
   // Plan 16: Cerbos decides who reads what; without it, the built-in role table.
-  const authorizer = config.cerbosUrl ? cerbosAuthorizer(config.cerbosUrl) : builtInAuthorizer;
+  // With several CERBOS_URLs, decisions fail over between them (bayt-al-hikma/failover).
+  // The app's logger doesn't exist yet: it is filled in below.
+  const switches: { log?: (event: SwitchEvent<Endpoint>) => void } = {};
+  const authorizer = config.cerbosUrl
+    ? cerbosAuthorizer(config.cerbosUrl, { onSwitch: (event) => switches.log?.(event) })
+    : builtInAuthorizer;
   const app = await buildServer({
     db,
     logLevel: config.logLevel,
@@ -99,6 +105,11 @@ async function main(): Promise<void> {
       "OIDC_ISSUER not set: no sign-in, every request runs as the default role",
     );
   }
+  switches.log = (event) =>
+    app.log.warn(
+      { from: event.from?.name, to: event.to.name, reason: event.reason, detail: event.detail },
+      "access decisions moved to another Cerbos",
+    );
   if (authorizer.source === "built-in") {
     app.log.warn(
       "CERBOS_URL not set: access decisions come from the built-in role table (dev only)",
@@ -117,6 +128,7 @@ async function main(): Promise<void> {
       await reader?.stop();
       await alertReader?.stop();
       await app.close();
+      authorizer.close?.();
       await db.end();
       await telemetry.shutdown();
     } catch (error) {

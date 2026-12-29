@@ -23,6 +23,11 @@ describe("apiConfigFromEnv", () => {
     expect(apiConfigFromEnv({ DATABASE_URL, CERBOS_URL: "http://cerbos:3592" }).cerbosUrl).toBe(
       "http://cerbos:3592",
     );
+    const pair = "a=http://cerbos-a:3592, b=https://cerbos-b:3592";
+    expect(apiConfigFromEnv({ DATABASE_URL, CERBOS_URL: pair }).cerbosUrl).toBe(pair);
+    expect(() =>
+      apiConfigFromEnv({ DATABASE_URL, CERBOS_URL: "http://cerbos-a:3592,cerbos-b:3592" }),
+    ).toThrow(/CERBOS_URL/);
     expect(() => apiConfigFromEnv({ DATABASE_URL, CERBOS_URL: "cerbos:3592" })).toThrow(
       /CERBOS_URL/,
     );

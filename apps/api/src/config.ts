@@ -24,7 +24,10 @@ export interface ApiConfig {
    * tokens must name `OIDC_AUDIENCE` (default idrisi-api). Null: no sign-in.
    */
   readonly oidc: { readonly issuer: string; readonly audience: string } | null;
-  /** Plan 16: the Cerbos PDP (`CERBOS_URL`). Null: the built-in role table (dev only). */
+  /**
+   * Plan 16: the Cerbos PDP (`CERBOS_URL`), or several in priority order,
+   * comma separated (failover). Null: the built-in role table (dev only).
+   */
   readonly cerbosUrl: string | null;
   readonly db: DbConfig;
   /** Plan 08: the live feed tails this Redis Stream. Null `redisUrl`: no live feed. */
@@ -71,8 +74,14 @@ export function apiConfigFromEnv(env: Env = process.env): ApiConfig {
   }
   const oidc = issuer ? { issuer, audience: env["OIDC_AUDIENCE"]?.trim() || "idrisi-api" } : null;
   const cerbosUrl = env["CERBOS_URL"]?.trim() || null;
-  if (cerbosUrl !== null && !/^https?:\/\//.test(cerbosUrl)) {
-    throw new ApiConfigError("CERBOS_URL must start with http:// or https://");
+  if (cerbosUrl !== null) {
+    // One PDP, or several in priority order: `url,url` or `name=url,name=url`.
+    const urls = cerbosUrl.split(",").map((item) => item.trim().replace(/^[\w-]+=(?=https?:)/, ""));
+    if (urls.some((url) => !/^https?:\/\/[^\s,]+$/.test(url))) {
+      throw new ApiConfigError(
+        "CERBOS_URL must be one or more http:// or https:// URLs, separated by commas",
+      );
+    }
   }
   const redisUrl = env["REDIS_URL"]?.trim() || null;
   if (redisUrl !== null && !/^rediss?:\/\//.test(redisUrl)) {
