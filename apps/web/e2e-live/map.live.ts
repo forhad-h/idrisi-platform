@@ -71,6 +71,22 @@ test("signs in with the development Keycloak, shows the role, and signs out", as
   expect(errors).toEqual([]);
 });
 
+test("tells a user with no al-Idrisi role why there is no map", async ({ page }) => {
+  const errors = failOnPageErrors(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL(/\/realms\/idrisi\//);
+  await page.locator("#username").fill("norole");
+  await page.locator("#password").fill(PASSWORD);
+  await page.locator("#kc-login").click();
+  await expect(page.getByTestId("no-role")).toContainText("no al-Idrisi role", { timeout: 30_000 });
+  await expect(page.getByTestId("map")).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS}/0-no-role.png` });
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("main", { name: "Sign in" })).toBeVisible({ timeout: 30_000 });
+  expect(errors).toEqual([]);
+});
+
 test("loads real earthquakes and aircraft from the API, with the live feed on", async ({
   page,
 }, info) => {

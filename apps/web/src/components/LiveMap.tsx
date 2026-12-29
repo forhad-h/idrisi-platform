@@ -470,7 +470,7 @@ export default function LiveMap({ config, account }: { config: MapConfig; accoun
           <p className="account" data-testid="account">
             <span data-testid="account-name">{account.name}</span>
             {" · "}
-            <span data-testid="account-role">{account.role ?? "no role"}</span>{" "}
+            <span data-testid="account-role">{account.role}</span>{" "}
             <button type="button" onClick={account.signOut}>
               Sign out
             </button>

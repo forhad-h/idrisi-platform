@@ -1042,8 +1042,9 @@ map shows a sign-in screen, sends the browser to the provider's own sign-in
 page (authorization code with PKCE in the browser, `oidc-client-ts`; tokens in
 the tab's session storage, renewed before they expire), then sends the access
 token on every API call and the live feed, shows the user's name and role, and
-signs out at the provider. The dev "view as" picker is never offered with
-sign-in. `scripts/dev-token.sh <user>` prints a token for curl (the realm's
+signs out at the provider. An account with no al-Idrisi role gets a page
+saying so (and Sign out) instead of a map the API would refuse. The dev "view
+as" picker is never offered with sign-in. `scripts/dev-token.sh <user>` prints a token for curl (the realm's
 `idrisi-cli` client, password grant, development only). CI checks 401 / 403 /
 200 with real Keycloak tokens, and the real-browser test signs in on Keycloak's
 page before every map test.
