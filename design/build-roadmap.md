@@ -966,7 +966,8 @@ shapes, which is the production-safe pattern.
 ## Plan 16 — Defense Polish: Auth.js + Cerbos + audit + classification
 
 **Status:** Part 1 complete (audit log, roles, classification hiding, dev
-"view as"); part 2 open (sign-in and Cerbos). Anchored to `README.md` §9
+"view as"); part 2: Cerbos and the API's token check done, the map's sign-in
+page open. Anchored to `README.md` §9
 Phase 4 (full).
 
 Part 1, as built: migration 0006 adds `seq`, `actor`, `role` and `details` to
@@ -1012,7 +1013,22 @@ and an update needs both the old and the new label; alert rules (`rule`) and
 alert acknowledgement (`alert`) go to the same three roles; auditors change
 nothing. A refused change is FORBIDDEN and leaves an audit row.
 
-Part 2, open: Auth.js sign-in (the magic link needs a mail server account).
+Sign-in on the API (done, Dec 29): with `OIDC_ISSUER` set, every tRPC call
+needs an OIDC access token (`Authorization: Bearer`) and every live-feed socket
+one as `?access_token=`, checked with `bayt-al-hikma/auth` (0.15.0, from
+Nizam al-Mulk): signature against the provider's published keys, issuer,
+audience (`OIDC_AUDIENCE`, default `idrisi-api`) and expiry
+(`apps/api/src/security/signin.ts`). The caller's role is the highest
+al-Idrisi role in the token (admin, operator, analyst, auditor) and the audit
+log names their username. No or a bad token is 401 (socket close 4401), a
+token with no al-Idrisi role 403 (4403), a provider whose keys can't be fetched
+503 (1011). The dev role switcher can't be on with sign-in. Any OIDC provider
+works (Keycloak, Auth0, Entra ID, Cognito); without `OIDC_ISSUER`, requests
+run as `API_DEFAULT_ROLE` as before.
+
+Part 2, open: the map's sign-in page (Auth.js against the same OIDC provider,
+passing its access token to the API; a local Keycloak needs no outside
+account), and email magic links (need a mail server account).
 
 **Goal:** Roles, immutable audit log, field-level classification.
 

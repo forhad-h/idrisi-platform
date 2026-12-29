@@ -12,6 +12,7 @@ describe("apiConfigFromEnv", () => {
       logLevel: "info",
       corsOrigins: [],
       viewers: { defaultRole: "analyst", devRoleSwitcher: false },
+      oidc: null,
       cerbosUrl: null,
       db: { connectionString: DATABASE_URL, max: 10 },
       realtime: { redisUrl: null, stream: "idrisi.tracks", alertsStream: "idrisi.alerts" },
@@ -38,6 +39,19 @@ describe("apiConfigFromEnv", () => {
     expect(() => apiConfigFromEnv({ DATABASE_URL, API_DEFAULT_ROLE: "root" })).toThrow(
       /API_DEFAULT_ROLE/,
     );
+  });
+
+  it("turns sign-in on with OIDC_ISSUER (Plan 16)", () => {
+    expect(apiConfigFromEnv({ DATABASE_URL, OIDC_ISSUER: "http://kc/realms/idrisi" }).oidc).toEqual(
+      {
+        issuer: "http://kc/realms/idrisi",
+        audience: "idrisi-api",
+      },
+    );
+    expect(
+      apiConfigFromEnv({ DATABASE_URL, OIDC_ISSUER: "https://id.example", OIDC_AUDIENCE: "maps" })
+        .oidc,
+    ).toEqual({ issuer: "https://id.example", audience: "maps" });
   });
 
   it("reads the live feed's Redis and stream", () => {
@@ -68,6 +82,11 @@ describe("apiConfigFromEnv", () => {
     [{ DATABASE_URL, API_PORT: "http" }, /API_PORT/],
     [{ DATABASE_URL, LOG_LEVEL: "trace" }, /LOG_LEVEL/],
     [{ DATABASE_URL, REDIS_URL: "localhost:6379" }, /REDIS_URL/],
+    [{ DATABASE_URL, OIDC_ISSUER: "keycloak/realms/idrisi" }, /OIDC_ISSUER/],
+    [
+      { DATABASE_URL, OIDC_ISSUER: "http://kc/realms/idrisi", API_DEV_ROLE_SWITCHER: "true" },
+      /API_DEV_ROLE_SWITCHER/,
+    ],
   ])("rejects %j", (env, message) => {
     expect(() => apiConfigFromEnv(env)).toThrow(ApiConfigError);
     expect(() => apiConfigFromEnv(env)).toThrow(message);

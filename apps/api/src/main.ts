@@ -5,6 +5,7 @@
  *   pnpm -F @idrisi/api dev     # watch mode, from source
  *   node dist/main.js           # the bundled container entry point
  */
+import { createTokenVerifier } from "bayt-al-hikma/auth";
 import { telemetrySettingsFromEnv } from "bayt-al-hikma/telemetry";
 import { startTelemetry } from "bayt-al-hikma/telemetry-node";
 import { Redis } from "ioredis";
@@ -55,6 +56,8 @@ async function main(): Promise<void> {
     logLevel: config.logLevel,
     corsOrigins: config.corsOrigins,
     viewers: config.viewers,
+    // Plan 16: sign-in, when an OIDC provider is configured.
+    tokens: config.oidc ? createTokenVerifier(config.oidc) : null,
     authorizer,
     ...(config.realtime.redisUrl ? { realtime: { hub, alerts } } : {}),
   });
@@ -88,6 +91,14 @@ async function main(): Promise<void> {
     );
   }
 
+  if (config.oidc) {
+    app.log.info({ issuer: config.oidc.issuer, audience: config.oidc.audience }, "sign-in on");
+  } else {
+    app.log.warn(
+      { role: config.viewers.defaultRole },
+      "OIDC_ISSUER not set: no sign-in, every request runs as the default role",
+    );
+  }
   if (authorizer.source === "built-in") {
     app.log.warn(
       "CERBOS_URL not set: access decisions come from the built-in role table (dev only)",

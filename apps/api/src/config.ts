@@ -19,6 +19,11 @@ export interface ApiConfig {
   readonly corsOrigins: readonly string[];
   /** Plan 16: `API_DEFAULT_ROLE` (analyst) and `API_DEV_ROLE_SWITCHER` (false). */
   readonly viewers: ViewerSettings;
+  /**
+   * Plan 16: sign-in. `OIDC_ISSUER` (the provider's issuer URL) turns it on;
+   * tokens must name `OIDC_AUDIENCE` (default idrisi-api). Null: no sign-in.
+   */
+  readonly oidc: { readonly issuer: string; readonly audience: string } | null;
   /** Plan 16: the Cerbos PDP (`CERBOS_URL`). Null: the built-in role table (dev only). */
   readonly cerbosUrl: string | null;
   readonly db: DbConfig;
@@ -57,6 +62,14 @@ export function apiConfigFromEnv(env: Env = process.env): ApiConfig {
     );
   }
   const devRoleSwitcher = env["API_DEV_ROLE_SWITCHER"]?.trim().toLowerCase() === "true";
+  const issuer = env["OIDC_ISSUER"]?.trim() || null;
+  if (issuer !== null && !/^https?:\/\//.test(issuer)) {
+    throw new ApiConfigError("OIDC_ISSUER must start with http:// or https://");
+  }
+  if (issuer !== null && devRoleSwitcher) {
+    throw new ApiConfigError("API_DEV_ROLE_SWITCHER can't be on with OIDC_ISSUER (sign-in)");
+  }
+  const oidc = issuer ? { issuer, audience: env["OIDC_AUDIENCE"]?.trim() || "idrisi-api" } : null;
   const cerbosUrl = env["CERBOS_URL"]?.trim() || null;
   if (cerbosUrl !== null && !/^https?:\/\//.test(cerbosUrl)) {
     throw new ApiConfigError("CERBOS_URL must start with http:// or https://");
@@ -71,6 +84,7 @@ export function apiConfigFromEnv(env: Env = process.env): ApiConfig {
     logLevel: logLevel as ApiLogLevel,
     corsOrigins,
     viewers: { defaultRole, devRoleSwitcher },
+    oidc,
     cerbosUrl,
     db: dbConfigFromEnv(env as NodeJS.ProcessEnv),
     realtime: {

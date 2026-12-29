@@ -7,14 +7,17 @@
 import cors from "@fastify/cors";
 import { SpanKind, SpanStatusCode, type Span } from "@opentelemetry/api";
 import { getTracer, lazyHistogram } from "bayt-al-hikma/telemetry";
+import { TRPCError } from "@trpc/server";
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from "@trpc/server/adapters/fastify";
+import type { TokenVerifier } from "bayt-al-hikma/auth";
 import Fastify, { LogController, type FastifyInstance } from "fastify";
 
 import { postgresAuditSink, type AuditSink } from "./audit/log.js";
 import type { Queryable } from "./db/client.js";
 import { databaseLabels, type LabelLookup } from "./security/labels.js";
 import { builtInAuthorizer, type Authorizer } from "./security/authz.js";
-import { resolveViewer, viewerFromHeaders, type ViewerSettings } from "./security/roles.js";
+import { resolveViewer, type ViewerSettings } from "./security/roles.js";
+import { authenticate, SignInError } from "./security/signin.js";
 import { registerGateway } from "./realtime/gateway.js";
 import type { AlertHub, TrackHub } from "./realtime/hub.js";
 import { appRouter, type AppRouter } from "./routers/index.js";
@@ -28,6 +31,8 @@ export interface ServerOptions {
   readonly authorizer?: Authorizer;
   /** Plan 16: who requests run as. @default analyst, no dev role switcher */
   readonly viewers?: ViewerSettings;
+  /** Plan 16: check OIDC access tokens (sign-in on). Absent or null: no sign-in. */
+  readonly tokens?: TokenVerifier | null;
   /**
    * Plan 16: where audit rows go. Default: `audit_log` through `db` when it
    * is a pool (has `connect`), none for a stub.
@@ -46,6 +51,12 @@ export interface ServerOptions {
 }
 
 export const SERVICE = "idrisi-api";
+
+const SIGN_IN_CODES = {
+  401: "UNAUTHORIZED",
+  403: "FORBIDDEN",
+  503: "SERVICE_UNAVAILABLE",
+} as const satisfies Record<SignInError["status"], TRPCError["code"]>;
 
 // One SERVER span and one duration sample per request (Plan 06). No-ops
 // until main starts the SDK.
@@ -136,6 +147,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   const viewers = options.viewers ?? { defaultRole: "analyst", devRoleSwitcher: false };
   const authorizer = options.authorizer ?? builtInAuthorizer;
+  const tokens = options.tokens ?? null;
   if (options.realtime) {
     await registerGateway(app, {
       hub: options.realtime.hub,
@@ -144,6 +156,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       ...(options.realtime.heartbeatMs ? { heartbeatMs: options.realtime.heartbeatMs } : {}),
       viewers,
       authorizer,
+      tokens,
       labels: options.realtime.labels ?? databaseLabels(options.db),
     });
   }
@@ -169,13 +182,32 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     prefix: "/trpc",
     trpcOptions: {
       router: appRouter,
-      createContext: async ({ req }) => ({
-        db: options.db,
-        authorizer,
-        viewer: await resolveViewer(viewerFromHeaders(req.headers, viewers), authorizer),
-        client: { ip: req.ip || null, userAgent: req.headers["user-agent"] ?? null },
-        ...(audit ? { audit } : {}),
-      }),
+      createContext: async ({ req }) => {
+        let signedIn;
+        try {
+          signedIn = await authenticate(
+            { authorization: req.headers.authorization },
+            req.headers,
+            viewers,
+            tokens,
+          );
+        } catch (error) {
+          if (!(error instanceof SignInError)) throw error;
+          if (error.status === 503)
+            req.log.error({ detail: error.message }, "sign-in check failed");
+          throw new TRPCError({
+            code: SIGN_IN_CODES[error.status],
+            message: error.status === 503 ? "Sign-in can't be checked right now" : error.message,
+          });
+        }
+        return {
+          db: options.db,
+          authorizer,
+          viewer: await resolveViewer(signedIn, authorizer),
+          client: { ip: req.ip || null, userAgent: req.headers["user-agent"] ?? null },
+          ...(audit ? { audit } : {}),
+        };
+      },
       onError({ error, path }) {
         if (error.code === "INTERNAL_SERVER_ERROR") {
           app.log.error({ path, detail: error.message }, "trpc error");
