@@ -9,6 +9,8 @@
 #      metrics, and Postgres and Redis container logs are searchable in
 #      OpenObserve.
 set -euo pipefail
+# Pipes into grep use `>/dev/null`, not `grep -q`: -q stops reading at the first
+# match, curl then fails writing the rest, and pipefail fails the whole check.
 
 O2_URL=${OPENOBSERVE_URL:-http://localhost:${OBS_OPENOBSERVE_PORT:-5080}}
 O2_USER=${OPENOBSERVE_USER:-admin@idrisi.local}
@@ -30,7 +32,7 @@ until curl -fsS "$OTEL_HEALTH_URL" >/dev/null 2>&1; do
 done
 ok "Collector healthy"
 
-curl -fsS "$OTEL_METRICS_URL" | grep -q '^otelcol_' || fail "no Collector metrics at $OTEL_METRICS_URL"
+curl -fsS "$OTEL_METRICS_URL" | grep '^otelcol_' >/dev/null || fail "no Collector metrics at $OTEL_METRICS_URL"
 ok "Collector self-metrics on :8888"
 
 allow=$(curl -fsS -o /dev/null -D - -X OPTIONS "$OTLP_URL/v1/traces" \
@@ -67,7 +69,7 @@ search() {
 
 wait_for() {
   local what=$1 sql=$2 type=$3 pattern=$4
-  until search "$sql" "$type" | grep -q "$pattern"; do
+  until search "$sql" "$type" | grep "$pattern" >/dev/null; do
     ((SECONDS < deadline)) || fail "$what never reached OpenObserve"
     sleep 5
   done
@@ -81,7 +83,7 @@ wait_for "Redis logs" "SELECT service_name FROM \\\"default\\\" WHERE service_na
 wait_for "browser page.load span" "SELECT operation_name FROM \\\"default\\\" WHERE service_name = 'idrisi-web'" traces page.load
 
 until curl -fsS -u "$O2_USER:$O2_PASSWORD" "$O2_URL/api/default/streams?type=metrics" 2>/dev/null |
-  grep -q 'http_server_request_duration'; do
+  grep 'http_server_request_duration' >/dev/null; do
   ((SECONDS < deadline)) || fail "API request metric never reached OpenObserve"
   sleep 5
 done
