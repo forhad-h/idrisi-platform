@@ -1,6 +1,8 @@
 # Build Roadmap — Small, Shippable, Production-Graded
 
-**Status:** Accepted (Plans 00–05 complete; Phase 1 in progress)
+**Status:** Accepted (Plans 00–08 and 11–14 complete, 10 and 16 complete
+except the parts that need an outside key or account; 09, 15 and 17 wait on
+keys or accounts)
 **Owner:** al-Idrisi core
 **Last verified:** 2026-12-18
 **Revision:** 2026-12-18 — reordered from observability-first to
