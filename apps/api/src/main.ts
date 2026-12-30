@@ -9,7 +9,7 @@ import { createTokenVerifier } from "bayt-al-hikma/auth";
 import { createRemoteJWKSet } from "jose";
 import type { Endpoint, SwitchEvent } from "bayt-al-hikma/failover";
 import { telemetrySettingsFromEnv } from "bayt-al-hikma/telemetry";
-import { startTelemetry } from "bayt-al-hikma/telemetry-node";
+import { OtlpLogStream, startTelemetry } from "bayt-al-hikma/telemetry-node";
 import { Redis } from "ioredis";
 
 import { builtInAuthorizer, cerbosAuthorizer } from "./security/authz.js";
@@ -28,14 +28,15 @@ function fatal(msg: string, error: Error): void {
 async function main(): Promise<void> {
   // First: spans and metrics (OTLP to the Collector when
   // OTEL_EXPORTER_OTLP_ENDPOINT is set, otherwise nothing).
-  const telemetry = startTelemetry(
-    telemetrySettingsFromEnv(process.env, {
-      serviceName: SERVICE,
-      serviceVersion: process.env["IDRISI_VERSION"] || "0.0.0",
-      namespace: "idrisi",
-      environment: process.env["NODE_ENV"] || "development",
-    }),
-  );
+  const settings = telemetrySettingsFromEnv(process.env, {
+    serviceName: SERVICE,
+    serviceVersion: process.env["IDRISI_VERSION"] || "0.0.0",
+    namespace: "idrisi",
+    environment: process.env["NODE_ENV"] || "development",
+  });
+  const telemetry = startTelemetry(settings);
+  // The API's log lines also go to the Collector, next to its traces.
+  const logStream = settings.exporter === "otlp" ? new OtlpLogStream(settings) : null;
   let config;
   try {
     config = apiConfigFromEnv();
@@ -61,6 +62,7 @@ async function main(): Promise<void> {
   const app = await buildServer({
     db,
     logLevel: config.logLevel,
+    logStream,
     corsOrigins: config.corsOrigins,
     viewers: config.viewers,
     // Plan 16: sign-in, when an OIDC provider is configured.
@@ -140,6 +142,7 @@ async function main(): Promise<void> {
       await app.close();
       authorizer.close?.();
       await db.end();
+      await logStream?.flush();
       await telemetry.shutdown();
     } catch (error) {
       fatal("unclean shutdown", error as Error);

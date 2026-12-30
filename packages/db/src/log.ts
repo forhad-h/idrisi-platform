@@ -28,10 +28,26 @@ export interface JsonLoggerOptions {
   readonly write?: (line: string, level: LogLevel) => void;
 }
 
-const writeToStdio = (line: string, level: LogLevel): void => {
+/** The default sink: stdout, and stderr for errors. */
+export const writeToStdio = (line: string, level: LogLevel): void => {
   if (level === "error") process.stderr.write(`${line}\n`);
   else process.stdout.write(`${line}\n`);
 };
+
+/**
+ * Writes each line to stdio and to `extra` too (newline-delimited), e.g. an
+ * OTLP log stream (`bayt-al-hikma/telemetry-node`'s OtlpLogStream) so the
+ * lines also reach the Collector. Without `extra`, stdio only.
+ */
+export function teeLog(
+  extra: { write(chunk: string): unknown } | null,
+): (line: string, level: LogLevel) => void {
+  if (!extra) return writeToStdio;
+  return (line, level) => {
+    writeToStdio(line, level);
+    extra.write(`${line}\n`);
+  };
+}
 
 /**
  * A logger that writes each record as one JSON line with `time` and

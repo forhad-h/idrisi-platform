@@ -10,9 +10,9 @@ import { Redis } from "ioredis";
 import { OpenSkyClient, creditsPerRequest, openSkyBoxAreaSqDeg } from "bayt-al-hikma/opensky";
 import { fetchUsgsFeed } from "bayt-al-hikma/usgs";
 
-import { connect, createJsonLogger, redactUrl } from "@idrisi/db";
+import { connect, createJsonLogger, redactUrl, teeLog } from "@idrisi/db";
 import { telemetrySettingsFromEnv } from "bayt-al-hikma/telemetry";
-import { startTelemetry } from "bayt-al-hikma/telemetry-node";
+import { OtlpLogStream, startTelemetry } from "bayt-al-hikma/telemetry-node";
 
 import { ConfigError, configFromEnv } from "./config.js";
 import { runOpenSkyTick, type BackoffStore } from "./jobs/opensky.js";
@@ -51,14 +51,15 @@ function redisBackoff(redis: Redis): BackoffStore {
 async function main(): Promise<void> {
   // First: spans and metrics from everything below (OTLP to the Collector
   // when OTEL_EXPORTER_OTLP_ENDPOINT is set, otherwise nothing).
-  const telemetry = startTelemetry(
-    telemetrySettingsFromEnv(process.env, {
-      serviceName: SERVICE,
-      serviceVersion: VERSION,
-      namespace: "idrisi",
-      environment: process.env["NODE_ENV"] || "development",
-    }),
-  );
+  const settings = telemetrySettingsFromEnv(process.env, {
+    serviceName: SERVICE,
+    serviceVersion: VERSION,
+    namespace: "idrisi",
+    environment: process.env["NODE_ENV"] || "development",
+  });
+  const telemetry = startTelemetry(settings);
+  // The worker's log lines also go to the Collector, next to its traces.
+  const logStream = settings.exporter === "otlp" ? new OtlpLogStream(settings) : null;
   let config;
   try {
     config = configFromEnv();
@@ -74,7 +75,7 @@ async function main(): Promise<void> {
     }
     throw error;
   }
-  const log = createJsonLogger(SERVICE, { minLevel: config.logLevel });
+  const log = createJsonLogger(SERVICE, { minLevel: config.logLevel, write: teeLog(logStream) });
   const { opensky } = config;
 
   const sql = connect(config.databaseUrl, {
@@ -187,6 +188,7 @@ async function main(): Promise<void> {
       await usgsSchedule.close();
       await sql.end({ timeout: 5 });
       redis.disconnect();
+      await logStream?.flush();
       await telemetry.shutdown();
       log({ level: "info", msg: "worker stopped" });
     } catch (error) {

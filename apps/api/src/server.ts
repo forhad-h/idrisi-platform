@@ -11,6 +11,7 @@ import { TRPCError } from "@trpc/server";
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from "@trpc/server/adapters/fastify";
 import type { TokenVerifier } from "bayt-al-hikma/auth";
 import Fastify, { LogController, type FastifyInstance } from "fastify";
+import { Writable } from "node:stream";
 
 import { postgresAuditSink, type AuditSink } from "./audit/log.js";
 import type { Queryable } from "./db/client.js";
@@ -31,6 +32,11 @@ export interface ServerOptions {
   readonly authorizer?: Authorizer;
   /** Plan 16: who requests run as. @default analyst, no dev role switcher */
   readonly viewers?: ViewerSettings;
+  /**
+   * Plan 07: also send every log line here (an OTLP log stream to the
+   * Collector), besides stdout. Absent or null: stdout only.
+   */
+  readonly logStream?: { write(chunk: string): unknown } | null;
   /** Plan 16: check OIDC access tokens (sign-in on). Absent or null: no sign-in. */
   readonly tokens?: TokenVerifier | null;
   /**
@@ -51,6 +57,19 @@ export interface ServerOptions {
 }
 
 export const SERVICE = "idrisi-api";
+
+/** A stream that writes each log line to stdout and to `extra`. */
+function teeToStdout(extra: { write(chunk: string): unknown }): Writable {
+  return new Writable({
+    decodeStrings: false,
+    write(chunk: string | Buffer, _encoding, done) {
+      const text = String(chunk);
+      process.stdout.write(text);
+      extra.write(text);
+      done();
+    },
+  });
+}
 
 const SIGN_IN_CODES = {
   401: "UNAUTHORIZED",
@@ -94,6 +113,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
             base: { service: SERVICE },
             timestamp: () => `,"time":"${new Date().toISOString()}"`,
             formatters: { level: (label) => ({ level: label }) },
+            ...(options.logStream ? { stream: teeToStdout(options.logStream) } : {}),
           },
     // One line per request from the onResponse hook below, instead of two.
     logController: new LogController({ disableRequestLogging: true }),
