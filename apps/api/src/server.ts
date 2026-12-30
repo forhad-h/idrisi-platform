@@ -130,7 +130,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       },
     });
     requestSpans.set(request, span);
-    // Every log line of this request names its trace, so OpenObserve links the two.
+    // Every log line of this request names its trace, so the backend links the two.
     const sc = span.spanContext();
     if (isSpanContextValid(sc)) {
       request.log = request.log.child({ trace_id: sc.traceId, span_id: sc.spanId });

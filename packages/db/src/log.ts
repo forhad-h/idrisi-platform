@@ -53,7 +53,7 @@ export function teeLog(
 
 /**
  * The active span's ids, for a log line written inside it (a worker job's
- * `withSpan`), so OpenObserve links the line to its trace. Empty outside a
+ * `withSpan`), so the telemetry backend links the line to its trace. Empty outside a
  * span or without telemetry.
  */
 export function activeTraceFields(): { trace_id?: string; span_id?: string } {
