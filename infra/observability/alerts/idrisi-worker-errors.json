@@ -1,0 +1,20 @@
+{
+  "name": "idrisi-worker-errors",
+  "description": "The worker recorded 5 or more failed spans in 15 minutes: OpenSky or USGS fetches failing, or saving to the database failing. The overview dashboard's worker errors panel shows when.",
+  "stream_type": "traces",
+  "stream_name": "default",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "sql",
+    "sql": "SELECT count(*) AS errors FROM \"default\" WHERE service_name = 'idrisi-worker' AND span_status = 'ERROR' HAVING count(*) >= 5"
+  },
+  "trigger_condition": {
+    "period": 15,
+    "operator": ">=",
+    "threshold": 1,
+    "frequency": 5,
+    "frequency_type": "minutes",
+    "silence": 60
+  },
+  "enabled": true
+}

@@ -1,0 +1,20 @@
+{
+  "name": "idrisi-api-errors",
+  "description": "The API answered 5xx on 10 or more requests in 5 minutes (database, Cerbos or the sign-in provider unreachable, or a bug). Open the overview dashboard and the idrisi-api traces with span_status = ERROR.",
+  "stream_type": "traces",
+  "stream_name": "default",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "sql",
+    "sql": "SELECT count(*) AS errors FROM \"default\" WHERE service_name = 'idrisi-api' AND span_kind = '2' AND span_status = 'ERROR' HAVING count(*) >= 10"
+  },
+  "trigger_condition": {
+    "period": 5,
+    "operator": ">=",
+    "threshold": 1,
+    "frequency": 1,
+    "frequency_type": "minutes",
+    "silence": 15
+  },
+  "enabled": true
+}

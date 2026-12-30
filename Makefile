@@ -16,11 +16,13 @@ INFRA := docker compose --project-name idrisi -f infra/docker-compose.yml
 OBS := $(COMPOSE) -f infra/docker-compose.observability.yml -f apps/docker-compose.otel.yml
 OBS_DASHBOARDS := set -a && . infra/observability.env && set +a && \
 	node node_modules/bayt-al-hikma/infra/observability/dashboards.mjs infra/observability/dashboards
+OBS_ALERTS := set -a && . infra/observability.env && set +a && OBS_ALERT_DESTINATION=idrisi-alerts \
+	node node_modules/bayt-al-hikma/infra/observability/alerts.mjs
 
 .DEFAULT_GOAL := help
 .PHONY: help install up down logs reset test e2e typecheck lint format \
 	infra/up infra/down infra/check db/psql db/migrate db/reset redis/cli \
-	obs/up obs/down obs/logs obs/reset obs/check obs/dashboards \
+	obs/up obs/down obs/logs obs/reset obs/check obs/dashboards obs/alerts obs/alerts/listen \
 	cerbos/test cerbos/up cerbos/down
 
 help: ## List the available targets
@@ -77,6 +79,12 @@ obs/up: ## Start every stack plus the telemetry stack (Collector, OpenObserve on
 
 obs/dashboards: ## (Re)import the saved OpenObserve dashboards and check every panel query runs
 	$(OBS_DASHBOARDS) --verify
+
+obs/alerts: ## Import the OpenObserve alerts (infra/observability/alerts), check their queries and that each reaches its webhook
+	$(OBS_ALERTS) infra/observability/alerts --fire
+
+obs/alerts/listen: ## Print OpenObserve alert notifications as they arrive (the alerts' development webhook, :9099)
+	$(OBS_ALERTS) listen
 
 obs/down: ## Stop every stack, telemetry included (keeps volumes)
 	$(OBS) down
