@@ -514,6 +514,13 @@ Collector, loaded only when `NEXT_PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 The Collector config shape is a Vitest test (`infra/otel/__tests__`).
 Instruments now use bayt-al-hikma 0.6's lazy counters and histograms.
 
+App logs (Dec 30): the API's and worker's own log lines also go to the
+Collector as OTLP logs (`OtlpLogStream` from bayt-al-hikma 0.19.0's
+`telemetry-node`), batched beside stdout, which keeps every line; a Collector
+that is down drops lines there, never in stdout. They land in OpenObserve's
+`default` log stream as `idrisi-api` and `idrisi-worker`, next to the
+Postgres and Redis lines, and the smoke test checks both arrive.
+
 Alerts (Dec 30): `infra/observability/alerts/` holds five OpenObserve alerts,
 imported by bayt-al-hikma's shared importer (0.18.0, `make obs/alerts`): API
 5xx (10+ in 5 min), API p95 over 1 s (5 min, 20+ requests), worker failed spans

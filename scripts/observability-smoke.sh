@@ -80,6 +80,8 @@ wait_for "idrisi-api traces" "SELECT service_name FROM \\\"default\\\" WHERE ser
 wait_for "idrisi-worker traces" "SELECT service_name FROM \\\"default\\\" WHERE service_name = 'idrisi-worker'" traces idrisi-worker
 wait_for "Postgres logs" "SELECT service_name FROM \\\"default\\\" WHERE service_name = 'idrisi-postgres'" logs idrisi-postgres
 wait_for "Redis logs" "SELECT service_name FROM \\\"default\\\" WHERE service_name = 'idrisi-redis'" logs idrisi-redis
+wait_for "idrisi-api logs" "SELECT service_name FROM \\\"default\\\" WHERE service_name = 'idrisi-api'" logs idrisi-api
+wait_for "idrisi-worker logs" "SELECT service_name FROM \\\"default\\\" WHERE service_name = 'idrisi-worker'" logs idrisi-worker
 wait_for "browser page.load span" "SELECT operation_name FROM \\\"default\\\" WHERE service_name = 'idrisi-web'" traces page.load
 
 until curl -fsS -u "$O2_USER:$O2_PASSWORD" "$O2_URL/api/default/streams?type=metrics" 2>/dev/null |

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Queryable } from "../db/client.js";
 import { buildServer } from "../server.js";
@@ -157,5 +157,34 @@ describe("tRPC procedures (input handling)", () => {
     });
     expect(res.headers["access-control-allow-origin"]).toBe("http://localhost:3000");
     await app.close();
+  });
+});
+
+describe("log lines to a second sink (Plan 07: OTLP logs)", () => {
+  it("sends each log line there as well as to stdout", async () => {
+    const out = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const sent: string[] = [];
+    const app = await buildServer({
+      db: stubDb([{ "?column?": 1 }]).db,
+      logLevel: "info",
+      logStream: { write: (chunk: string) => sent.push(chunk) },
+    });
+    try {
+      // A healthy /healthz logs at debug; any other request logs at info.
+      await app.inject({ method: "GET", url: "/trpc/entities.list" });
+      await app.close();
+      const lines = sent
+        .join("")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l) as Record<string, unknown>);
+      expect(lines.length).toBeGreaterThan(0);
+      expect(
+        lines.every((l) => l["service"] === "idrisi-api" && typeof l["msg"] === "string"),
+      ).toBe(true);
+      expect(out).toHaveBeenCalled();
+    } finally {
+      out.mockRestore();
+    }
   });
 });

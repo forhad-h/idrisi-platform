@@ -18,6 +18,8 @@ export {
 } from "./files.js";
 export {
   createJsonLogger,
+  teeLog,
+  writeToStdio,
   isLogLevel,
   jsonLogger,
   silentLogger,
