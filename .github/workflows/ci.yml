@@ -170,6 +170,8 @@ jobs:
         run: make obs/check
       - name: Saved dashboards import and every panel query runs
         run: make obs/dashboards
+      - name: Alerts import, every alert query runs, and each one reaches its webhook
+        run: make obs/alerts
       # The map in a real browser against this running stack (nothing mocked):
       # real data, the live feed, the density views and playback, no page errors.
       - name: Install Chromium for Playwright

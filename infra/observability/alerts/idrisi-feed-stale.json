@@ -1,0 +1,20 @@
+{
+  "name": "idrisi-feed-stale",
+  "description": "The worker stored no OpenSky or USGS fetch for 30 minutes: the map stops updating. Check the worker's logs and the providers' status (anonymous OpenSky is rate-limited).",
+  "stream_type": "traces",
+  "stream_name": "default",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "sql",
+    "sql": "SELECT count(*) AS fetches FROM \"default\" WHERE service_name = 'idrisi-worker' AND operation_name IN ('opensky.fetch', 'usgs.fetch') HAVING count(*) = 0"
+  },
+  "trigger_condition": {
+    "period": 30,
+    "operator": ">=",
+    "threshold": 1,
+    "frequency": 10,
+    "frequency_type": "minutes",
+    "silence": 60
+  },
+  "enabled": true
+}

@@ -514,6 +514,15 @@ Collector, loaded only when `NEXT_PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 The Collector config shape is a Vitest test (`infra/otel/__tests__`).
 Instruments now use bayt-al-hikma 0.6's lazy counters and histograms.
 
+Alerts (Dec 30): `infra/observability/alerts/` holds five OpenObserve alerts,
+imported by bayt-al-hikma's shared importer (0.18.0, `make obs/alerts`): API
+5xx (10+ in 5 min), API p95 over 1 s (5 min, 20+ requests), worker failed spans
+(5+ in 15 min), Postgres or Redis error lines (5 min), and no OpenSky or USGS
+fetch for 30 min. They notify the `idrisi-alerts` webhook (development:
+`make obs/alerts/listen` on :9099; production: point `OBS_ALERT_WEBHOOK_URL` at
+the team's pager or chat). CI imports them against the running stack, runs
+each query and fires each one through to the webhook.
+
 Postgres and Redis logs: under `make obs/up` both containers also forward
 their logs through Docker's fluentd driver to the Collector's
 `fluentforward` receiver (`:24224`), which names them `idrisi-postgres` and
