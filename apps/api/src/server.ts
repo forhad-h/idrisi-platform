@@ -5,7 +5,7 @@
  * tests run it with `inject()` against a throwaway schema or a stub.
  */
 import cors from "@fastify/cors";
-import { SpanKind, SpanStatusCode, type Span } from "@opentelemetry/api";
+import { SpanKind, SpanStatusCode, isSpanContextValid, type Span } from "@opentelemetry/api";
 import { getTracer, lazyHistogram } from "bayt-al-hikma/telemetry";
 import { TRPCError } from "@trpc/server";
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from "@trpc/server/adapters/fastify";
@@ -121,17 +121,20 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   app.addHook("onRequest", async (request) => {
     const route = request.routeOptions.url ?? request.url.split("?")[0] ?? request.url;
-    requestSpans.set(
-      request,
-      tracer.startSpan(`${request.method} ${route}`, {
-        kind: SpanKind.SERVER,
-        attributes: {
-          "http.request.method": request.method,
-          "http.route": route,
-          "url.path": request.url.split("?")[0] ?? request.url,
-        },
-      }),
-    );
+    const span = tracer.startSpan(`${request.method} ${route}`, {
+      kind: SpanKind.SERVER,
+      attributes: {
+        "http.request.method": request.method,
+        "http.route": route,
+        "url.path": request.url.split("?")[0] ?? request.url,
+      },
+    });
+    requestSpans.set(request, span);
+    // Every log line of this request names its trace, so the backend links the two.
+    const sc = span.spanContext();
+    if (isSpanContextValid(sc)) {
+      request.log = request.log.child({ trace_id: sc.traceId, span_id: sc.spanId });
+    }
   });
 
   app.addHook("onResponse", async (request, reply) => {

@@ -17,6 +17,7 @@ export {
   type MigrationFile,
 } from "./files.js";
 export {
+  activeTraceFields,
   createJsonLogger,
   teeLog,
   writeToStdio,

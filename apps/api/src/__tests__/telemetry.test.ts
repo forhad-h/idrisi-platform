@@ -1,5 +1,5 @@
 /** Each HTTP request is one SERVER span with its route and status (Plan 06). */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { SpanKind } from "@opentelemetry/api";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace";
@@ -19,6 +19,36 @@ describe("API request spans", () => {
   });
   afterAll(async () => {
     await telemetry.shutdown();
+  });
+
+  it("names the request's trace on its log lines", async () => {
+    const out = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const sent: string[] = [];
+    const app = await buildServer({
+      db: { query: async () => ({ rows: [] }) } as never,
+      logLevel: "info",
+      logStream: { write: (chunk: string) => sent.push(chunk) },
+    });
+    try {
+      await app.inject({ method: "GET", url: "/trpc/entities.list" });
+    } finally {
+      await app.close();
+      out.mockRestore();
+    }
+    const request = sent
+      .join("")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as Record<string, unknown>)
+      .find((l) => l["msg"] === "request");
+    const span = spans
+      .getFinishedSpans()
+      .find((s) => s.attributes["url.path"] === "/trpc/entities.list");
+    expect(span).toBeDefined();
+    expect(request).toMatchObject({
+      trace_id: span?.spanContext().traceId,
+      span_id: span?.spanContext().spanId,
+    });
   });
 
   it("records GET /healthz as a server span with its status", async () => {
