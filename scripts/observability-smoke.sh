@@ -82,6 +82,9 @@ wait_for "Postgres logs" "SELECT service_name FROM \\\"default\\\" WHERE service
 wait_for "Redis logs" "SELECT service_name FROM \\\"default\\\" WHERE service_name = 'idrisi-redis'" logs idrisi-redis
 wait_for "idrisi-api logs" "SELECT service_name FROM \\\"default\\\" WHERE service_name = 'idrisi-api'" logs idrisi-api
 wait_for "idrisi-worker logs" "SELECT service_name FROM \\\"default\\\" WHERE service_name = 'idrisi-worker'" logs idrisi-worker
+# Log lines written inside a span name its trace (OpenObserve links the two).
+wait_for "idrisi-api log lines with trace ids" "SELECT trace_id FROM \\\"default\\\" WHERE service_name = 'idrisi-api' AND trace_id IS NOT NULL" logs '"trace_id":"[0-9a-f]'
+wait_for "idrisi-worker log lines with trace ids" "SELECT trace_id FROM \\\"default\\\" WHERE service_name = 'idrisi-worker' AND trace_id IS NOT NULL" logs '"trace_id":"[0-9a-f]'
 wait_for "browser page.load span" "SELECT operation_name FROM \\\"default\\\" WHERE service_name = 'idrisi-web'" traces page.load
 
 until curl -fsS -u "$O2_USER:$O2_PASSWORD" "$O2_URL/api/default/streams?type=metrics" 2>/dev/null |

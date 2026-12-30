@@ -4,6 +4,8 @@
  * it; Plan 06 added traces and metrics beside it (`bayt-al-hikma/telemetry`); the call sites stay the
  * same.
  */
+import { isSpanContextValid, trace } from "@opentelemetry/api";
+
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
 export interface LogRecord {
@@ -50,16 +52,28 @@ export function teeLog(
 }
 
 /**
+ * The active span's ids, for a log line written inside it (a worker job's
+ * `withSpan`), so OpenObserve links the line to its trace. Empty outside a
+ * span or without telemetry.
+ */
+export function activeTraceFields(): { trace_id?: string; span_id?: string } {
+  const sc = trace.getActiveSpan()?.spanContext();
+  return sc && isSpanContextValid(sc) ? { trace_id: sc.traceId, span_id: sc.spanId } : {};
+}
+
+/**
  * A logger that writes each record as one JSON line with `time` and
- * `service` first. `bigint` fields (H3 cells) are written as strings.
+ * `service` first, and the active span's `trace_id` and `span_id` when there
+ * is one. `bigint` fields (H3 cells) are written as strings.
  */
 export function createJsonLogger(service: string, options: JsonLoggerOptions = {}): Logger {
   const min = SEVERITY[options.minLevel ?? "info"];
   const write = options.write ?? writeToStdio;
   return (record) => {
     if (SEVERITY[record.level] < min) return;
-    const line = JSON.stringify({ time: new Date().toISOString(), service, ...record }, (_k, v) =>
-      typeof v === "bigint" ? v.toString() : (v as unknown),
+    const line = JSON.stringify(
+      { time: new Date().toISOString(), service, ...activeTraceFields(), ...record },
+      (_k, v) => (typeof v === "bigint" ? v.toString() : (v as unknown)),
     );
     write(line, record.level);
   };

@@ -519,7 +519,12 @@ Collector as OTLP logs (`OtlpLogStream` from bayt-al-hikma 0.19.0's
 `telemetry-node`), batched beside stdout, which keeps every line; a Collector
 that is down drops lines there, never in stdout. They land in OpenObserve's
 `default` log stream as `idrisi-api` and `idrisi-worker`, next to the
-Postgres and Redis lines, and the smoke test checks both arrive.
+Postgres and Redis lines, and the smoke test checks both arrive. Each line written
+inside a span names its trace (`trace_id`, `span_id`): every line of an API
+request carries the request's server span, and the worker's lines carry the
+job's active span (`activeTraceFields` in `packages/db`), so OpenObserve opens
+a log line's trace and a trace's log lines; the smoke test checks both
+services' lines carry them.
 
 Alerts (Dec 30): `infra/observability/alerts/` holds five OpenObserve alerts,
 imported by bayt-al-hikma's shared importer (0.18.0, `make obs/alerts`): API
