@@ -12,6 +12,14 @@
 #   Redis down:     the API keeps answering (the live feed's reader waits) and
 #                   the worker stays up.
 #   Redis back:     the live feed accepts sockets and the worker fetches again.
+#   Worker crash:   killed outright (SIGKILL), Docker restarts it and it
+#                   fetches again.
+#   Cerbos down:    once its 30 s decision cache runs out, the API refuses
+#                   calls (fails closed, 5xx) instead of letting them through;
+#                   Cerbos back, calls succeed again.
+#   Keycloak down:  a token issued before keeps working (the API has the
+#                   signing keys), no new sign-in is possible; Keycloak back,
+#                   new tokens work.
 set -euo pipefail
 
 API_URL=${API_URL:-http://localhost:${IDRISI_API_PORT:-4000}}
@@ -116,5 +124,38 @@ worker_fetched() {
 running worker || fail "the worker isn't running after Redis came back"
 wait_until "the worker never fetched again after Redis came back" worker_fetched
 ok "Redis back: the live feed accepts sockets and the worker fetches again"
+
+# --- Worker crash ---------------------------------------------------------------
+# `docker kill` counts as a manual stop and Docker wouldn't restart it, so kill
+# the process itself, as a crash would.
+worker_restarts=$(docker inspect -f '{{.RestartCount}}' "$(container worker)")
+since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+sudo kill -9 "$(docker inspect -f '{{.State.Pid}}' "$(container worker)")"
+worker_restarted() {
+  running worker && [ "$(docker inspect -f '{{.RestartCount}}' "$(container worker)")" -gt "$worker_restarts" ]
+}
+wait_until "Docker didn't restart the crashed worker" worker_restarted
+wait_until "the restarted worker never fetched" worker_fetched
+ok "worker crash: Docker restarted it and it fetches again"
+
+# --- Cerbos --------------------------------------------------------------------
+docker stop "$(container cerbos)" >/dev/null
+wait_until "the API kept allowing calls with Cerbos down (it must fail closed)" api_call_fails
+ok "Cerbos down: the API refuses calls (fails closed)"
+docker start "$(container cerbos)" >/dev/null
+wait_until "API calls didn't recover after Cerbos came back" api_call_is 200
+ok "Cerbos back: calls succeed again"
+
+# --- Keycloak ------------------------------------------------------------------
+held=$(token)
+held_call() { status -H "Authorization: Bearer $held" "$list_url"; }
+docker stop "$(container keycloak)" >/dev/null
+[ "$(held_call)" = 200 ] || fail "a token issued before Keycloak stopped no longer works"
+if token >/dev/null 2>&1; then fail "a new token was issued with Keycloak down"; fi
+ok "Keycloak down: an existing token still works, no new sign-in"
+docker start "$(container keycloak)" >/dev/null
+token_works() { [ "$(api_call 2>/dev/null)" = 200 ]; }
+wait_until "no new token worked after Keycloak came back" token_works
+ok "Keycloak back: new tokens work"
 
 echo "failure drill: all steps pass"
