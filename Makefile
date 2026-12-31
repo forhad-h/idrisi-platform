@@ -22,7 +22,7 @@ OBS_ALERTS := set -a && . infra/observability.env && set +a && OBS_ALERT_DESTINA
 .DEFAULT_GOAL := help
 .PHONY: help install up down logs reset test e2e typecheck lint format \
 	infra/up infra/down infra/check db/psql db/migrate db/reset redis/cli \
-	obs/up obs/down obs/logs obs/reset obs/check obs/dashboards obs/alerts obs/alerts/listen \
+	obs/up obs/down obs/logs obs/reset obs/check obs/dashboards obs/alerts obs/alerts/listen drill \
 	cerbos/test cerbos/up cerbos/down
 
 help: ## List the available targets
@@ -79,6 +79,9 @@ obs/up: ## Start every stack plus the telemetry stack (Collector, OpenObserve on
 
 obs/dashboards: ## (Re)import the saved OpenObserve dashboards and check every panel query runs
 	$(OBS_DASHBOARDS) --verify
+
+drill: ## With make up and obs/up running: stop Postgres, then Redis, and check the stack reports and recovers
+	scripts/failure-drill.sh
 
 obs/alerts: ## Import the OpenObserve alerts (infra/observability/alerts), check their queries and that each reaches its webhook
 	$(OBS_ALERTS) infra/observability/alerts --fire
