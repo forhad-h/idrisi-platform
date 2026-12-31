@@ -9,6 +9,9 @@
 #                   queries find the outage in OpenObserve.
 #   Postgres back:  /healthz answers 200 again and API calls succeed, with no
 #                   restart of the API (its pool reconnects).
+#   Alerts:         OpenObserve itself, on its own schedule, sends the
+#                   "idrisi-api-errors" alert for the Postgres outage to the
+#                   alert webhook (the development receiver, listening here).
 #   Redis down:     the API keeps answering (the live feed's reader waits) and
 #                   the worker stays up.
 #   Redis back:     the live feed accepts sockets and the worker fetches again.
@@ -29,6 +32,9 @@ O2_PASSWORD=${OPENOBSERVE_PASSWORD:-Idrisi-dev-2026!}
 PROJECT=${COMPOSE_PROJECT_NAME:-idrisi}
 ALERTS_DIR=${ALERTS_DIR:-infra/observability/alerts}
 TIMEOUT=${DRILL_TIMEOUT:-120}
+# An alert is checked once a minute over the last 5; leave room for both.
+ALERT_TIMEOUT=${DRILL_ALERT_TIMEOUT:-420}
+ALERTS_TOOL=node_modules/bayt-al-hikma/infra/observability/alerts.mjs
 
 fail() { echo "failure drill: FAIL: $*" >&2; exit 1; }
 ok() { echo "failure drill: ok: $*"; }
@@ -76,6 +82,19 @@ running() { [ "$(docker inspect -f '{{.State.Running}}' "$(container "$1")")" = 
 token >/dev/null || fail "no development token from Keycloak"
 api_call_is 200 || fail "API not answering before the drill"
 ok "stack healthy before the drill"
+
+# --- Alerts on their own schedule ----------------------------------------------
+# Re-import the alerts first: fresh ones start their schedule now, with no
+# silence period left over from CI's earlier test sends. Then listen where
+# their webhook points (the development receiver).
+alert_env=(OPENOBSERVE_URL="$O2_URL" OPENOBSERVE_USER="$O2_USER" OPENOBSERVE_PASSWORD="$O2_PASSWORD"
+  OBS_ALERT_DESTINATION="${OBS_ALERT_DESTINATION:-idrisi-alerts}")
+env "${alert_env[@]}" node "$ALERTS_TOOL" "$ALERTS_DIR" >/dev/null || fail "couldn't re-import the alerts"
+notifications=$(mktemp)
+env "${alert_env[@]}" node "$ALERTS_TOOL" listen >"$notifications" 2>&1 &
+listener=$!
+trap 'kill "$listener" 2>/dev/null || true' EXIT
+ok "alerts re-imported; listening for notifications"
 
 # --- Postgres -----------------------------------------------------------------
 api_restarts=$(docker inspect -f '{{.RestartCount}}' "$(container api)")
@@ -157,5 +176,10 @@ docker start "$(container keycloak)" >/dev/null
 token_works() { [ "$(api_call 2>/dev/null)" = 200 ]; }
 wait_until "no new token worked after Keycloak came back" token_works
 ok "Keycloak back: new tokens work"
+
+# --- The alert, sent by OpenObserve on its own --------------------------------
+alert_sent() { grep -F "idrisi-api-errors" "$notifications" >/dev/null; }
+TIMEOUT=$ALERT_TIMEOUT wait_until "OpenObserve never sent the idrisi-api-errors alert for the Postgres outage" alert_sent
+ok "OpenObserve sent the idrisi-api-errors alert on its own schedule"
 
 echo "failure drill: all steps pass"
