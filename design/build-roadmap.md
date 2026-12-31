@@ -532,7 +532,12 @@ API calls fail with 5xx and the `idrisi-api-errors` alert's own query finds
 the outage; that once Postgres is back the API answers again without a
 restart and `idrisi-database-errors` finds the stop. It then stops Redis and
 checks the API keeps answering and the worker stays up, and that once Redis is
-back the live feed accepts sockets and the worker fetches again.
+back the live feed accepts sockets and the worker fetches again. Then (Dec 31)
+it kills the worker outright and checks Docker restarts it and it fetches
+again; stops Cerbos and checks the API refuses calls once its 30 s decision
+cache runs out (fails closed) and recovers when Cerbos is back; and stops
+Keycloak and checks a token issued before still works while no new one can be
+had, and that new tokens work once Keycloak is back.
 
 Alerts (Dec 30): `infra/observability/alerts/` holds five OpenObserve alerts,
 imported by bayt-al-hikma's shared importer (0.18.0, `make obs/alerts`): API
