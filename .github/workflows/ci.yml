@@ -181,6 +181,9 @@ jobs:
           NEXT_TELEMETRY_DISABLED: 1
       - name: The map in a real browser against the real stack
         run: pnpm -F @idrisi/web e2e:live
+      - name: Failure drill (stop Postgres, then Redis; the API reports each outage and recovers)
+        # Last, so the outage can't disturb the checks above.
+        run: scripts/failure-drill.sh
         env:
           NEXT_TELEMETRY_DISABLED: 1
       - name: Real-browser screenshots

@@ -526,6 +526,14 @@ job's active span (`activeTraceFields` in `packages/db`), so OpenObserve opens
 a log line's trace and a trace's log lines; the smoke test checks both
 services' lines carry them.
 
+Failure drill (Dec 31): `make drill` (`scripts/failure-drill.sh`, last step of
+CI's stack job) stops Postgres mid-run and checks that `/healthz` answers 503,
+API calls fail with 5xx and the `idrisi-api-errors` alert's own query finds
+the outage; that once Postgres is back the API answers again without a
+restart and `idrisi-database-errors` finds the stop. It then stops Redis and
+checks the API keeps answering and the worker stays up, and that once Redis is
+back the live feed accepts sockets and the worker fetches again.
+
 Alerts (Dec 30): `infra/observability/alerts/` holds five OpenObserve alerts,
 imported by bayt-al-hikma's shared importer (0.18.0, `make obs/alerts`): API
 5xx (10+ in 5 min), API p95 over 1 s (5 min, 20+ requests), worker failed spans
