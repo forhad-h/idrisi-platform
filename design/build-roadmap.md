@@ -537,7 +537,11 @@ it kills the worker outright and checks Docker restarts it and it fetches
 again; stops Cerbos and checks the API refuses calls once its 30 s decision
 cache runs out (fails closed) and recovers when Cerbos is back; and stops
 Keycloak and checks a token issued before still works while no new one can be
-had, and that new tokens work once Keycloak is back.
+had, and that new tokens work once Keycloak is back. Finally (Jan 1) it waits
+for OpenObserve itself to send the `idrisi-api-errors` alert for the Postgres
+outage, on the alert's own once-a-minute schedule, to the development receiver
+the drill listens with (the alerts are re-imported first so no silence period
+from CI's test sends holds it back).
 
 Alerts (Dec 30): `infra/observability/alerts/` holds five OpenObserve alerts,
 imported by bayt-al-hikma's shared importer (0.18.0, `make obs/alerts`): API
