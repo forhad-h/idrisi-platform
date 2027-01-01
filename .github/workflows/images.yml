@@ -1,0 +1,51 @@
+# Publishes the three app images for a release: built, scanned (no HIGH or
+# CRITICAL vulnerability with a fix available), pushed to GHCR, signed by digest
+# and their SBOMs attested with Sigstore's keyless signing, then verified. Run by
+# hand (Actions > Images > Run workflow) with the version to publish. From Ibn
+# Majid's setup.
+# Verify before a deploy:
+#   cosign verify ghcr.io/forhad-h/idrisi-api@<digest> \
+#     --certificate-identity-regexp '^https://github\.com/forhad-h/idrisi-platform/\.github/workflows/' \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+name: Images
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Image tag, e.g. 0.1.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Build, scan, push, sign and verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the API, worker and map images
+        run: |
+          docker build -f apps/api/Dockerfile -t idrisi-api:release .
+          docker build -f apps/worker/Dockerfile -t idrisi-worker:release .
+          docker build -f apps/web/Dockerfile -t idrisi-web:release .
+      - name: Scan the images and write their SBOMs
+        run: scripts/image-scan.sh idrisi-api:release idrisi-worker:release idrisi-web:release
+      - uses: sigstore/cosign-installer@v3
+      - name: Sign in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Push, sign, attest the SBOMs and verify
+        env:
+          REGISTRY: ghcr.io/${{ github.repository_owner }}
+          TAG: ${{ inputs.version }}
+        run: scripts/image-sign.sh idrisi-api:release idrisi-worker:release idrisi-web:release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-sboms-${{ inputs.version }}
+          path: .tmp/images/
