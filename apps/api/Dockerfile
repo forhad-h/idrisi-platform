@@ -18,6 +18,12 @@ RUN pnpm install --offline --frozen-lockfile
 RUN node scripts/bundle.mjs apps/api/src/main.ts /out/dist/api.js
 
 FROM node:22-alpine
+# Today's Alpine security updates, and no npm or corepack: the app runs with
+# node alone, and npm's own bundled dependencies carry most of the base image's
+# known vulnerabilities (scripts/image-scan.sh).
+RUN apk upgrade --no-cache && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /out/ ./
