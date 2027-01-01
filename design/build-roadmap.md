@@ -1136,6 +1136,17 @@ structurally — the kind of thing a defense reviewer expects to see.
 **Status:** Not started. Anchored to `README.md` §9 Phase 4
 ("Deploy to Fly.io/Railway/DigitalOcean"; "ADRs in `/docs/adr/`").
 
+Images (done ahead, Jan 2): the API, worker and map images (the map's new
+`apps/web/Dockerfile`, a self-contained Next.js server built with
+`NEXT_OUTPUT=standalone`) are built in CI, scanned with Trivy (fails on a HIGH
+or CRITICAL vulnerability with a fix available; reviewed exceptions in
+`.trivyignore`), their CycloneDX SBOMs written, pushed to a registry on
+localhost, signed by digest and the SBOMs attested with Sigstore's keyless
+signing, then verified against this repository's workflow identity (and an
+unsigned image refused): `scripts/image-scan.sh`, `scripts/image-sign.sh`, the
+same setup as Ibn Majid's. `.github/workflows/images.yml`, run by hand, does the
+same against GHCR for a release.
+
 **Goal:** Ship it. Replace local dev with a real URL. Graduate
 observability to the Grafana stack per [`observability.md`](./observability.md).
 
