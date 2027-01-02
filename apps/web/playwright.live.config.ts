@@ -2,8 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 // The map in a real browser against the real stack (`make up` first): the
 // API, the worker, Postgres, Redis, Cerbos and Keycloak all running, with live OpenSky
-// and USGS data. Unlike playwright.config.ts nothing is mocked. Runs the
-// production build on :3000, the origin the API's CORS and the live feed allow.
+// and USGS data. Unlike playwright.config.ts nothing is mocked. The map is the
+// stack's own idrisi-web container on :3000, the origin the API's CORS, the
+// live feed and Keycloak's redirects allow.
 const PORT = Number(process.env["LIVE_E2E_PORT"] ?? 3000);
 const API_URL = process.env["LIVE_API_URL"] ?? "http://localhost:4000";
 // Plan 16: `make up` runs a development Keycloak; the map signs in with it.
@@ -41,16 +42,23 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: `pnpm exec next start --port ${PORT}`,
-    url: `http://localhost:${PORT}/api/healthz`,
-    reuseExistingServer: !process.env["CI"],
-    timeout: 60_000,
-    env: {
-      NEXT_PUBLIC_API_URL: API_URL,
-      NEXT_PUBLIC_OIDC_ISSUER: OIDC_ISSUER,
-      NEXT_PUBLIC_MAP_CENTER: "-73.95,40.7",
-      NEXT_PUBLIC_MAP_ZOOM: "5",
-    },
-  },
+  // `make up` serves the map itself (the idrisi-web image, the default): test
+  // that. With LIVE_E2E_SERVE=true, start this checkout's production build
+  // instead (`pnpm -F @idrisi/web build` first), on LIVE_E2E_PORT.
+  ...(process.env["LIVE_E2E_SERVE"] === "true"
+    ? {
+        webServer: {
+          command: `pnpm exec next start --port ${PORT}`,
+          url: `http://localhost:${PORT}/api/healthz`,
+          reuseExistingServer: !process.env["CI"],
+          timeout: 60_000,
+          env: {
+            NEXT_PUBLIC_API_URL: API_URL,
+            NEXT_PUBLIC_OIDC_ISSUER: OIDC_ISSUER,
+            NEXT_PUBLIC_MAP_CENTER: "-73.95,40.7",
+            NEXT_PUBLIC_MAP_ZOOM: "5",
+          },
+        },
+      }
+    : {}),
 });

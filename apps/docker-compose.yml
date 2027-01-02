@@ -124,3 +124,22 @@ services:
       # The live feed (Plan 08) tails the worker's Redis Stream.
       redis:
         condition: service_healthy
+
+  # The map (apps/web/Dockerfile), against the API and Keycloak above. Its
+  # settings are read per request, so this image serves any environment.
+  # `pnpm dev` also uses :3000: run one or the other, or move this one with
+  # IDRISI_WEB_PORT (and the realm's redirect URIs and CORS_ORIGIN with it).
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    image: idrisi-web:dev
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:${IDRISI_API_PORT:-4000}
+      NEXT_PUBLIC_OIDC_ISSUER: http://localhost:${IDRISI_KEYCLOAK_PORT:-8080}/realms/idrisi
+    ports:
+      - "127.0.0.1:${IDRISI_WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy

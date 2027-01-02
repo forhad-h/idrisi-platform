@@ -1145,7 +1145,12 @@ localhost, signed by digest and the SBOMs attested with Sigstore's keyless
 signing, then verified against this repository's workflow identity (and an
 unsigned image refused): `scripts/image-scan.sh`, `scripts/image-sign.sh`, the
 same setup as Ibn Majid's. `.github/workflows/images.yml`, run by hand, does the
-same against GHCR for a release.
+same against GHCR for a release. `make up` runs the map image too (`web` in
+`apps/docker-compose.yml`, on :3000 against the API and Keycloak), and CI's
+real-browser test signs in and checks the map there, so the image CI scans and
+signs is the one the browser test uses. A signed-images-only deploy rule (as
+the other platforms have in their clusters) waits for Plan 17: the development
+stack is Docker Compose, which has no admission control.
 
 **Goal:** Ship it. Replace local dev with a real URL. Graduate
 observability to the Grafana stack per [`observability.md`](./observability.md).
