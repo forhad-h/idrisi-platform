@@ -176,9 +176,8 @@ jobs:
       # real data, the live feed, the density views and playback, no page errors.
       - name: Install Chromium for Playwright
         run: pnpm -F @idrisi/web exec playwright install --with-deps chromium
-      - run: pnpm -F @idrisi/web build
-        env:
-          NEXT_TELEMETRY_DISABLED: 1
+      - name: The map (the stack's idrisi-web container) answers
+        run: curl -fsS http://localhost:3000/api/healthz
       - name: The map in a real browser against the real stack
         run: pnpm -F @idrisi/web e2e:live
       - name: Failure drill (Postgres, Redis, worker crash, Cerbos, Keycloak; each outage reported and recovered)
